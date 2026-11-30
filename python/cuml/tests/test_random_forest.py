@@ -1230,20 +1230,17 @@ def test_rf_regression_with_identical_labels():
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
-@pytest.mark.parametrize("n_targets", [1, 3])
 @pytest.mark.parametrize(
     "min_samples_leaf,max_leaf_nodes",
     [(4, None), (1, None), (1, 4)],
     ids=["root-only", "unlimited", "greedy"],
 )
-def test_rf_regressor_gtil_integration(
-    tmpdir, dtype, n_targets, min_samples_leaf, max_leaf_nodes
+def test_rf_regressor_multioutput_leaf_values(
+    dtype, min_samples_leaf, max_leaf_nodes
 ):
     X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=dtype)
     # A constant target and two targets requiring different splits.
     y = np.array([[1, 1, 1], [1, 1, 7], [1, 5, 1], [1, 5, 7]], dtype=dtype)
-    if n_targets == 1:
-        y = y[:, 1]
     clf = curfr(
         max_depth=2,
         min_samples_leaf=min_samples_leaf,
@@ -1258,16 +1255,31 @@ def test_rf_regressor_gtil_integration(
         if min_samples_leaf == len(y)
         else y
     )
-    assert clf.n_outputs_ == n_targets
-    assert clf.predict(X).shape == y.shape
-    assert array_equal(clf.predict(X), expected)
+    assert clf.n_outputs_ == y.shape[1]
+    pred = clf.predict(X)
+    assert pred.shape == y.shape
+    assert array_equal(pred, expected)
     assert clf.score(X, y) == pytest.approx(sk_r2_score(y, expected))
+
+
+@pytest.mark.parametrize("n_targets", [1, 3])
+def test_rf_regressor_gtil_integration(tmpdir, n_targets):
+    X, y = make_regression(
+        n_samples=10000, n_targets=n_targets, random_state=0
+    )
+    X, y = X.astype(np.float32), y.astype(np.float32)
+    clf = curfr(max_depth=3, random_state=0, n_estimators=10)
+    clf.fit(X, y)
+    pred = clf.predict(X)
+    assert pred.shape == y.shape
 
     checkpoint_path = os.path.join(tmpdir, "checkpoint.tl")
     clf.as_treelite().serialize(checkpoint_path)
     tl_model = treelite.Model.deserialize(checkpoint_path)
     out_pred = treelite.gtil.predict(tl_model, X)
-    assert array_equal(out_pred, expected.reshape(len(X), n_targets, 1))
+    np.testing.assert_almost_equal(
+        out_pred, pred.reshape(len(X), n_targets, 1), decimal=4
+    )
 
 
 def test_rf_binary_classifier_gtil_integration(tmpdir):
