@@ -40,7 +40,9 @@ The cuML Python library provides a scikit-learn style API for GPU-accelerated ma
 
 ## Coding Style
 
-The majority of style guidelines are enforced through pre-commit hooks. Run the configured hooks before submitting changes so formatting and lint checks match the repository's current toolchain.
+The majority of style guidelines are enforced through pre-commit hooks. Follow
+the shared [code quality guide](../code_quality.md) to install and run the hooks
+before submitting changes.
 
 See [Documentation](#documentation) for guidelines on doc-string formatting.
 
@@ -136,7 +138,7 @@ def function_name(param1, param2):
 For more details, refer to the [NumPy docstring style guide](https://numpydoc.readthedocs.io/en/stable/format.html).
 
 ## Testing and Unit Testing
-We use [pytest](https://docs.pytest.org/en/latest/) for writing and running tests. To see existing examples, refer to any of the `test_*.py` files in the folder `cuml/tests`.
+We use [pytest](https://docs.pytest.org/en/latest/) for writing and running tests. To see existing examples, refer to any of the `test_*.py` files in `python/cuml/tests`.
 
 ### Test Organization
 - Keep all tests for a single estimator in one file, with exceptions for:
@@ -233,24 +235,63 @@ Control via these pytest options:
    - Document test assumptions and requirements
 
 ### Running Tests
-Build from the repository root. Run Python tests from `python/cuml/` or one of its subdirectories so pytest picks up the package configuration.
+Use a prepared environment with a compatible cuML build. Run the commands below
+from the repository root; `python -m pytest` runs the standard single-GPU test
+suite.
 
 ```bash
-# From the repository root
-./build.sh
-
-# Then run Python tests
-cd python/cuml
-python -m pytest  # Run all configured Python tests
+python -m pytest                                   # standard single-GPU test suite
+python -m pytest python/cuml/tests/test_kmeans.py  # specific test file
+python -m pytest python/cuml/dask_tests            # Dask (TCP)
+python -m pytest python/cuml/dask_tests --run_ucx  # Dask (UCXX)
+python -m pytest python/cuml/cuml_accel_tests      # Accel
 ```
 
-Common options:
-- `python -m pytest cuml/tests/test_kmeans.py` - Run a specific file
-- `python -m pytest -k "test_kmeans"` - Run tests matching a pattern
-- `python -m pytest --run_unit` - Run only unit tests
-- `python -m pytest -v` - Verbose output
+The standard suite runs unit tests by default. Use `--run_quality` for more
+computationally intensive tests or `--run_stress` for the largest workloads.
+Add `--run_unit` to include unit tests alongside either selection.
 
-Running pytest from outside `python/cuml/` can result in import errors or missed pytest configuration.
+Upstream accel tests require their explicit config, plugin, and xfail options;
+see the [upstream testing guide](https://github.com/NVIDIA/cuml/blob/main/python/cuml/cuml_accel_tests/upstream/README.md).
+
+#### Optional `just` shortcuts
+
+With [`just`](https://just.systems/) 1.55.0 or newer on `PATH`:
+
+```bash
+just                            # List recipes
+just test -k 'pca or kmeans'    # python -m pytest with unchanged arguments
+just test-accel                 # cuML accel suite
+just test-accel-sklearn -k pca  # Upstream scikit-learn with cuml.accel
+just test-dask                  # Dask suite
+just test-cudf-pandas           # Standard suite with -p cudf.pandas
+just build libcuml cuml --ccache
+```
+
+Recipes use the current prepared environment, run from the repository root,
+and forward arguments unchanged. Relative test and report paths are
+repository-relative. Suite recipes combine their predefined targets with any
+supplied targets. `test-accel-sklearn` also supplies the upstream config and
+official xfail list and requires scikit-learn's test dependencies.
+
+`just build` forwards targets and flags directly to the checkout's `build.sh`.
+
+## Python-defined kernels
+
+When writing a kernel in python, prefer using the functionality provided by
+`cupy` (`cupy.RawKernel`, `cupy.ReductionKernel`, `cupy.ElementwiseKernel`)
+whenever possible. If you need a kernel definition to depend on the types of
+the input, you may find `cuml.common.kernel_utils.cuda_kernel_factory` useful.
+
+For wrapping user-defined kernels, `cuml` also currently has an optional
+dependency on `numba-cuda` and `numba-cuda-mlir`. This is used in
+`pairwise_kernels` for example, to wrap user-defined metrics. Both `numba*`
+compilers remain supported and tested, but `numba-cuda` itself is in
+maintenance mode. We retain support as long as it is easy, but all
+documentation and examples should prefer `numba-cuda-mlir`. Both compiler
+imports should remain confined to code paths that receive a device function
+compiled with that backend, to ensure imports are only hit when a user has
+already opted in to using that `numba*` compiler themselves.
 
 ## Input Validation
 

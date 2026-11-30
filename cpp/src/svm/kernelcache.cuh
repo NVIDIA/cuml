@@ -23,7 +23,7 @@
 #include <rmm/device_scalar.hpp>
 #include <rmm/device_uvector.hpp>
 
-#include <cub/cub.cuh>
+#include <cub/device/device_radix_sort.cuh>
 #include <thrust/device_ptr.h>
 #include <thrust/execution_policy.h>
 #include <thrust/iterator/constant_iterator.h>
@@ -817,7 +817,7 @@ class KernelCache {
   {
     int n = n_rows;
     raft::linalg::unaryOp(
-      vec_idx, ws_idx, n_ws, [n] __device__(math_t y) { return y < n ? y : y - n; }, stream);
+      vec_idx, ws_idx, n_ws, [n] __device__(int idx) { return idx < n ? idx : idx - n; }, stream);
   }
 
  private:

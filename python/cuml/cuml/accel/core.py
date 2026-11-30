@@ -121,7 +121,7 @@ class CheckConstraint:
 _CONSTRAINTS = {
     "sklearn": CheckConstraint("scikit-learn>=1.6.0,<=1.9.1"),
     "hdbscan": CheckConstraint("hdbscan>=0.8.39,<=0.8.44"),
-    "umap": CheckConstraint("umap-learn>=0.5.7,<=0.5.12"),
+    "umap": CheckConstraint("umap-learn>=0.5.7,<=0.6.0"),
 }
 
 _OVERRIDES = {
@@ -159,6 +159,11 @@ def _exclude_from_acceleration(module: str) -> bool:
         # `{lib}.*.tests.*` since we want to be able to run the upstream
         # test suites with cuml.accel enabled
         return len(parts) < 2 or parts[-2] != "tests"
+
+    # The accel benchmark intentionally loads upstream estimators as proxies.
+    # Keep the exception narrow so other cuML internals get CPU classes.
+    if module == "cuml.benchmark.backends.accel":
+        return False
 
     # Exclude any module under these packages
     return name in ("cuml", "treelite")

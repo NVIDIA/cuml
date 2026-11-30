@@ -7,6 +7,7 @@ import numpy as np
 import pandas
 import pytest
 
+from cuml.internals.interop import UnsupportedOnCPU
 from cuml.preprocessing._target_encoder import TargetEncoder
 from cuml.testing.utils import array_equal
 
@@ -337,3 +338,304 @@ def test_get_feature_names_out():
     res = model.get_feature_names_out(["a", "b"])
     sol = np.array(["a", "b"], dtype=object)
     np.testing.assert_array_equal(res, sol)
+
+
+def test_as_sklearn_combination_mode_single_feature():
+    # gh-8745: with a single feature, combination encoding matches sklearn's
+    # per-feature encoding, so the exported model must carry the encodings.
+    X = np.array([["a"], ["b"], ["a"], ["b"]], dtype=object)
+    y = np.array([1.5, 2.0, 3.0, 4.0])
+    X_new = np.array([["a"], ["b"]], dtype=object)
+
+    encoder = TargetEncoder(output_type="numpy")
+    encoder.fit(X, y)
+    cuml_encoded = encoder.transform(X_new)
+
+    sklearn_model = encoder.as_sklearn()
+    assert len(sklearn_model.encodings_) == 1
+    np.testing.assert_allclose(
+        sklearn_model.encodings_[0], [2.25, 3.0], rtol=1e-6
+    )
+    assert array_equal(sklearn_model.transform(X_new), cuml_encoded)
+
+
+@pytest.mark.parametrize("stat", ["median", "var"])
+@pytest.mark.parametrize("multi_feature_mode", ["combination", "independent"])
+@pytest.mark.parametrize("n_features", [1, 2])
+def test_as_sklearn_non_mean_stat_raises(stat, multi_feature_mode, n_features):
+    X = np.array([["a", "x"], ["b", "y"], ["b", "x"]], dtype=object)[
+        :, :n_features
+    ]
+    y = np.array([0.1, 1.2, 2.3])
+    encoder = TargetEncoder(
+        stat=stat, multi_feature_mode=multi_feature_mode, smooth=0
+    ).fit(X, y)
+
+    with pytest.raises(UnsupportedOnCPU, match="only `stat='mean'`"):
+        encoder.as_sklearn()
+
+
+def test_as_sklearn_combination_mode_multiple_features_raises():
+    # gh-8745: combination encoding of several features has no sklearn
+    # equivalent, so the conversion must refuse instead of exporting an
+    # empty model.
+    X = np.array(
+        [["a", "x"], ["b", "y"], ["a", "y"], ["b", "x"]], dtype=object
+    )
+    y = np.array([1.5, 2.0, 3.0, 4.0])
+
+    encoder = TargetEncoder().fit(X, y)
+    with pytest.raises(UnsupportedOnCPU):
+        encoder.as_sklearn()
+
+
+def test_as_sklearn_independent_mode():
+    # independent mode already exported correctly and must keep working
+    X = np.array(
+        [["a", "x"], ["b", "y"], ["a", "y"], ["b", "x"]], dtype=object
+    )
+    y = np.array([1.5, 2.0, 3.0, 4.0])
+    X_new = np.array([["a", "y"], ["b", "x"]], dtype=object)
+
+    encoder = TargetEncoder(
+        multi_feature_mode="independent", output_type="numpy"
+    )
+    encoder.fit(X, y)
+    cuml_encoded = encoder.transform(X_new)
+
+    sklearn_model = encoder.as_sklearn()
+    assert len(sklearn_model.encodings_) == 2
+    np.testing.assert_allclose(
+        sklearn_model.transform(X_new), cuml_encoded, rtol=1e-5
+    )
+
+
+@pytest.mark.parametrize("multi_feature_mode", ["combination", "independent"])
+def test_as_sklearn_unseen_category_matches_cuml_fallback(multi_feature_mode):
+    # Mean-mode export preserves both the target mean and unseen fallback.
+    X = np.array([["a"], ["b"], ["a"], ["b"]], dtype=object)
+    y = np.array([0.0, 0.1, 0.2, 10.0])
+    X_unseen = np.array([["unseen"]], dtype=object)
+
+    encoder = TargetEncoder(
+        multi_feature_mode=multi_feature_mode, output_type="numpy"
+    )
+    encoder.fit(X, y)
+    cuml_encoded = encoder.transform(X_unseen)
+
+    sklearn_model = encoder.as_sklearn()
+    assert sklearn_model.target_mean_ == pytest.approx(y.mean())
+    np.testing.assert_allclose(
+        sklearn_model.transform(X_unseen), cuml_encoded, rtol=1e-5
+    )
+
+
+def test_as_sklearn_singleton_variance_raises():
+    # Reject the singleton-variance reproducer rather than export a variance
+    # fallback under sklearn's target_mean_ attribute.
+    X = np.array([["a"], ["b"], ["b"]], dtype=object)
+    y = np.array([0.1, 1.2, 2.3])
+    X_new = np.array([["a"], ["unseen"]], dtype=object)
+
+    encoder = TargetEncoder(stat="var", smooth=0, output_type="numpy")
+    encoder.fit(X, y)
+    np.testing.assert_allclose(encoder.transform(X_new), [[1.21], [1.21]])
+
+    with pytest.raises(UnsupportedOnCPU, match="only `stat='mean'`"):
+        encoder.as_sklearn()
+
+
+def _make_missing_X(values, kind):
+    """Build a single-column input with missing values (``None``) in the
+    representation given by ``kind``."""
+    if kind == "numpy-object":
+        return np.array(values, dtype=object)[:, None]
+    elif kind == "numpy-float":
+        codes = {"a": 0.0, "b": 1.0, "c": 2.0, "d": 3.0, None: np.nan}
+        return np.array([codes[v] for v in values])[:, None]
+    elif kind == "pandas-object":
+        return pandas.DataFrame({"category": values})
+    elif kind == "pandas-string":
+        # Nullable string dtype, missing values are `pd.NA`
+        return pandas.DataFrame(
+            {"category": pandas.array(values, dtype="string")}
+        )
+    elif kind == "cudf-str":
+        return cudf.DataFrame({"category": values})
+
+
+MISSING_KINDS = [
+    "numpy-object",
+    "numpy-float",
+    "pandas-object",
+    "pandas-string",
+    "cudf-str",
+]
+
+
+@pytest.mark.parametrize("kind", MISSING_KINDS)
+@pytest.mark.parametrize(
+    "multi_feature_mode, stat, expected",
+    [
+        ("combination", "mean", [3.5, 8.0, 4.5]),
+        ("combination", "var", [2.0, 12.5, 26 / 3]),
+        ("combination", "median", [3.5, 8.0, 3.5]),
+        ("independent", "mean", [3.5, 8.0, 4.5]),
+        ("independent", "median", [3.5, 8.0, 3.5]),
+    ],
+)
+def test_targetencoder_missing_category_transform(
+    kind, multi_feature_mode, stat, expected
+):
+    """A missing value seen during fit is a category of its own, it must
+    not be treated as unseen by transform (gh-8697)."""
+    X = _make_missing_X(["a", "b", None, "c", "b", "c", None], kind)
+    y = np.array([1.5, 2.5, 5.5, 3.5, 4.5, 3.5, 10.5])
+    X_test = _make_missing_X(["b", None, "d"], kind)
+
+    encoder = TargetEncoder(
+        smooth=0,
+        stat=stat,
+        multi_feature_mode=multi_feature_mode,
+        output_type="numpy",
+    ).fit(X, y)
+
+    np.testing.assert_allclose(
+        encoder.transform(X_test), np.array(expected)[:, None]
+    )
+
+
+@pytest.mark.parametrize("kind", MISSING_KINDS)
+@pytest.mark.parametrize("stat", ["mean", "median"])
+def test_targetencoder_missing_category_fit_transform(kind, stat):
+    """Out-of-fold encodings of a missing category use the missing values
+    of the other folds (gh-8697)."""
+    X = _make_missing_X(["a", "b", None, "b", None, "a"], kind)
+    y = np.array([1.5, 2.5, 3.5, 4.5, 5.5, 6.5])
+    fold_ids = [0, 0, 0, 1, 1, 1]
+
+    encoder = TargetEncoder(
+        smooth=0, stat=stat, split_method="customize", output_type="numpy"
+    )
+    train_encoded = encoder.fit_transform(X, y, fold_ids=fold_ids)
+
+    answer = np.array([6.5, 4.5, 5.5, 2.5, 3.5, 1.5])[:, None]
+    np.testing.assert_allclose(train_encoded, answer)
+
+
+@pytest.mark.parametrize(
+    "kind", ["numpy-object", "pandas-object", "pandas-string", "cudf-str"]
+)
+def test_targetencoder_missing_string_category_is_nan(kind):
+    """Like `OneHotEncoder`, a missing string category is `NaN` in
+    `categories_`, whichever missing value the input used."""
+    X = _make_missing_X(["a", "b", None, "a"], kind)
+    encoder = TargetEncoder().fit(X, np.array([1.5, 2.5, 3.5, 4.5]))
+
+    categories = encoder.categories_[0]
+    assert categories[:-1].tolist() == ["a", "b"]
+    assert isinstance(categories[-1], float) and np.isnan(categories[-1])
+
+
+@pytest.mark.parametrize("multi_feature_mode", ["combination", "independent"])
+def test_as_sklearn_missing_category_matches_cuml(multi_feature_mode):
+    # Preserve missing-category matching from gh-8698 in supported mean mode.
+    X = np.array([["a"], ["b"], [None], [None]], dtype=object)
+    y = np.array([0.1, 1.2, 2.3, 10.0])
+    X_new = np.array(
+        [["a"], ["b"], [None], [np.nan], ["unseen"]], dtype=object
+    )
+    encoder = TargetEncoder(
+        multi_feature_mode=multi_feature_mode,
+        smooth=0,
+        output_type="numpy",
+    ).fit(X, y)
+
+    sklearn_model = encoder.as_sklearn()
+    assert not np.isnan(sklearn_model.encodings_[0]).any()
+    np.testing.assert_allclose(
+        sklearn_model.transform(X_new), encoder.transform(X_new), rtol=1e-5
+    )
+
+
+def test_independent_fit_transform_all_null_target_category():
+    """All-null target groups fall back to y_stat_val when smooth=0."""
+    X = np.array(["a", "a", "c", "b", "b"], dtype=object)[:, None]
+    y = np.array([1.0, 1.0, 4.0, np.nan, np.nan])
+
+    encoder = TargetEncoder(
+        smooth=0, multi_feature_mode="independent", output_type="numpy"
+    )
+    train_encoded = encoder.fit_transform(X, y)
+
+    assert encoder.y_stat_val == 2.0
+    np.testing.assert_allclose(
+        train_encoded, np.array([1.0, 1.0, 4.0, 2.0, 2.0])[:, None]
+    )
+
+
+@pytest.mark.parametrize(
+    "dtype, big", [("int64", 2**53), ("uint64", 2**63 + 2**11)]
+)
+def test_independent_fit_integer_keys_beyond_float64_with_null(dtype, big):
+    """Nullable large integer keys must not cause a non-unique lookup index."""
+    keys = [big, big + 1, None, big, big + 1, 7]
+    X = cudf.DataFrame({"a": cudf.Series(keys, dtype=dtype)})
+    y = cudf.Series([0.0, 1.0, 0.5, 0.0, 1.0, 0.25])
+
+    encoder = TargetEncoder(
+        smooth=0, multi_feature_mode="independent", output_type="numpy"
+    )
+    encoder.fit(X, y)
+
+    (encodings,) = encoder._encodings_per_feature
+    assert len(encodings) == len(encoder.categories_[0])
+    np.testing.assert_allclose(
+        encoder.transform(X).ravel(), [0.0, 1.0, 0.5, 0.0, 1.0, 0.25]
+    )
+
+
+@pytest.mark.parametrize(
+    "dtype, limit",
+    [
+        ("int32", 100_000),
+        ("uint64", 100_000),
+        ("float64", 75_000),
+        ("object", 50_000),
+        ("bool", 50_000),
+    ],
+)
+def test_host_lookup_max_categories(dtype, limit):
+    from cuml.preprocessing._target_encoder import _host_lookup_max_categories
+
+    assert _host_lookup_max_categories(np.dtype(dtype)) == limit
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        pytest.param([3, 1, None, 3, 2, 1], id="int64-null"),
+        pytest.param([2**53, 2**53 + 1, None, 2**53, 7, 7], id="int64-2**53"),
+        pytest.param([1.5, np.nan, 2.5, 1.5, 0.5, 2.5], id="float-nan"),
+        pytest.param(["b", None, "a", "b", "c", "a"], id="str-null"),
+    ],
+)
+def test_category_encodings_device_path_matches_host(monkeypatch, keys):
+    """Host and device lookups return the same encodings."""
+    import cuml.preprocessing._target_encoder as te
+
+    dtype = "int64" if isinstance(keys[0], int) else None
+    X = cudf.DataFrame({"a": cudf.Series(keys, dtype=dtype)})
+    y = cudf.Series([0.0, 1.0, 0.5, 0.25, 1.0, 0.75])
+
+    encodings = []
+    for limit in (1 << 62, 0):
+        monkeypatch.setattr(
+            te, "_host_lookup_max_categories", lambda _, limit=limit: limit
+        )
+        encoder = TargetEncoder(smooth=0.5, multi_feature_mode="independent")
+        encoder.fit(X, y)
+        (enc,) = encoder._encodings_per_feature
+        assert len(enc) == len(encoder.categories_[0])
+        encodings.append(enc)
+    np.testing.assert_array_equal(encodings[0], encodings[1])

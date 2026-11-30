@@ -27,7 +27,6 @@ from cuml.testing.utils import (
     stress_param,
     unit_param,
 )
-from cuml.tsa.arima import ARIMA
 
 regression_config = ClassEnumerator(module=cuml.linear_model)
 regression_models = regression_config.get_models()
@@ -81,21 +80,17 @@ k_neighbors_config = ClassEnumerator(
     exclude_classes=[
         cuml.neighbors.NearestNeighbors,
         cuml.neighbors.KernelDensity,
+        cuml.neighbors.LocalOutlierFactor,
     ],
 )
 k_neighbors_models = k_neighbors_config.get_models()
 
 unfit_pickle_xfail = [
-    "ARIMA",
-    "AutoARIMA",
-    "KalmanFilter",
     "BaseRandomForestModel",
     "OneVsOneClassifier",
     "OneVsRestClassifier",
 ]
 unfit_clone_xfail = [
-    "AutoARIMA",
-    "ARIMA",
     "BaseRandomForestModel",
     "OneVsOneClassifier",
     "OneVsRestClassifier",
@@ -117,10 +112,6 @@ all_models.update(
         **umap_model,
         **rf_models,
         **k_neighbors_models,
-        "ARIMA": lambda: ARIMA(np.random.normal(0.0, 1.0, (10,))),
-        "ExponentialSmoothing": lambda: cuml.ExponentialSmoothing(
-            np.array([-217.72, -206.77])
-        ),
     }
 )
 
@@ -382,10 +373,6 @@ def test_umap_pickle(tmpdir, datatype, keys):
 @pytest.mark.filterwarnings(
     "ignore:Transformers((.|\n)*):UserWarning:cuml[.*]"
 )
-@pytest.mark.filterwarnings(
-    "ignore:`cuml.tsa.ExponentialSmoothing`, along with the entire `cuml.tsa` "
-    "module, was deprecated:FutureWarning"
-)
 def test_unfit_pickle(model_name):
     # Any model xfailed in this test cannot be used for hyperparameter sweeps
     # with dask or sklearn
@@ -473,7 +460,8 @@ def test_neighbors_pickle(tmpdir, datatype, keys, data_info):
 
 @pytest.mark.parametrize("algorithm", ["brute", "rbc", "ivfpq", "ivfflat"])
 def test_nearest_neighbors_pickle(algorithm):
-    X, _ = make_blobs(n_features=3, n_samples=500, random_state=42)
+    # Default IVF-PQ needs 256 training samples and uses half the data.
+    X, _ = make_blobs(n_features=3, n_samples=512, random_state=42)
     model = cuml.NearestNeighbors(algorithm=algorithm)
     model.fit(X)
     model2 = pickle.loads(pickle.dumps(model))
