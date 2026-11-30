@@ -778,6 +778,15 @@
   - "sklearn.ensemble.tests.test_forest::test_forest_classifier_oob[True-X2-y2-0.65-array-RandomForestClassifier]"
   - "sklearn.ensemble.tests.test_forest::test_forest_classifier_oob[oob_score1-X2-y2-0.65-array-RandomForestClassifier]"
   - "sklearn.ensemble.tests.test_forest::test_forest_regressor_oob[True-X0-y0-0.7-array-RandomForestRegressor]"
+- reason: Dense multi-output regression trains with cuML and sparse input falls back to sklearn, so leaf IDs can differ
+  marker: cuml_accel_rf_sparse_dense_equivalence
+  tests:
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[coo_array-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[coo_matrix-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csc_array-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csc_matrix-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csr_array-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csr_matrix-RandomForestRegressor]"
 - reason: These tests sometimes fail due to new deprecation warnings in SciPy 1.16
   marker: cuml_accel_scipy_1_16
   condition: scikit-learn>=1.6
