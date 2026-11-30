@@ -78,11 +78,9 @@ requirements:
     - ${{ stdlib("c") }}
   host:
     - cuda-version =${{ cuda_version }}
-    - cudf =${{ minor_version }}
     # skipping Cython 3.2.7 because of https://github.com/cython/cython/issues/7781
     - cython >=3.2.2,!=3.2.7
     - libcuml =${{ version }}
-    - nvforest =${{ minor_version }}
     - pip
     - pylibraft =${{ minor_version }}
     - python =${{ py_abi_min }}

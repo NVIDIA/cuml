@@ -349,8 +349,7 @@ dependencies:
       - output_types: [conda, requirements, constraints, pyproject]
         packages:
           # skipping Cython 3.2.7 because of https://github.com/cython/cython/issues/7781
-          - &cython cython>=3.2.2,!=3.2.7
-          - treelite==4.8.1
+          - cython>=3.2.2,!=3.2.7
   py_run_cuml:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
@@ -678,8 +677,6 @@ dependencies:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
         packages:
-          - certifi
-          - *cython
           - hdbscan>=0.8.39
           - hypothesis>=6.0,<7
           - ipython>=7.32.0
@@ -693,14 +690,11 @@ dependencies:
           # https://github.com/giampaolo/psutil/issues/2715
           - psutil!=7.2.2
           - pytest
-          - pytest-benchmark
-          - pytest-cov
           - pytest-xdist
           - pyyaml
           - rfc3339-validator
           - rfc3986-validator
           - *scikit_learn
-          - seaborn
           - umap-learn>=0.5.7,<0.6.1
           - pynndescent
           - lightgbm
@@ -768,7 +762,6 @@ dependencies:
           - *numpy
           - pandas
           - *scikit_learn
-          - seaborn
       - output_types: conda
         packages:
           - matplotlib-base
