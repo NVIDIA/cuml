@@ -51,6 +51,10 @@ def adjusted_mutual_info_score(
 
         AMI(U, V) = [MI(U, V) - E(MI(U, V))] / [avg(H(U), H(V)) - E(MI(U, V))]
 
+    Here, ``H`` is entropy, ``E(MI)`` is the expected mutual information under
+    random reassignment preserving both partitions' cluster sizes, and
+    ``avg`` is the mean selected by `average_method`.
+
     This metric is independent of the absolute values of the labels: a
     permutation of the class or cluster label values won't change the score
     value in any way.
@@ -62,14 +66,14 @@ def adjusted_mutual_info_score(
 
     Parameters
     ----------
-    labels_true : array-like (device or host) shape = (n_samples,)
-        A clustering of the data (ints) into disjoint subsets.
-        Acceptable formats: cuDF DataFrame, NumPy ndarray, Numba device
-        ndarray, cuda array interface compliant array like CuPy
-    labels_pred : array-like (device or host) shape = (n_samples,)
-        A clustering of the data (ints) into disjoint subsets.
-        Acceptable formats: cuDF DataFrame, NumPy ndarray, Numba device
-        ndarray, cuda array interface compliant array like CuPy
+    labels_true : array-like (device or host) of shape (n_samples,)
+        One-dimensional integer labels assigning samples to disjoint subsets.
+        Accepts lists, NumPy or CuPy arrays, pandas or cuDF Series, and
+        one-dimensional arrays implementing the CUDA array interface.
+    labels_pred : array-like (device or host) of shape (n_samples,)
+        One-dimensional integer labels assigning samples to disjoint subsets.
+        Accepts lists, NumPy or CuPy arrays, pandas or cuDF Series, and
+        one-dimensional arrays implementing the CUDA array interface.
     average_method : {'min', 'geometric', 'arithmetic', 'max'}, \
             default='arithmetic'
         How to compute the normalizer in the denominator.
@@ -80,15 +84,27 @@ def adjusted_mutual_info_score(
         The AMI returns a value of 1 when the two partitions are identical
         (i.e. perfectly matched). Random partitions (independent labellings)
         have an expected AMI around 0 on average hence can be negative. The
-        value is in adjusted nats (based on the natural logarithm). The AMI is
-        undefined, and ``nan`` is returned, if ``average_method='min'`` and
-        exactly one of the two partitions has every sample in a cluster of its
-        own, unless the other one consists of a single cluster.
+        score is dimensionless. See Notes for cases with undefined
+        normalization.
 
     See Also
     --------
     adjusted_rand_score : Adjusted Rand Index.
     mutual_info_score : Mutual Information (not adjusted for chance).
+
+    Notes
+    -----
+    Special cases are handled as follows:
+
+    - Identical partitions return ``1.0``, including two empty partitions,
+      two single-cluster partitions, or two partitions where every sample
+      is in its own cluster (all singletons).
+    - A single-cluster partition compared with a multi-cluster partition
+      returns ``0.0``.
+    - If exactly one partition is all singletons and the other contains
+      more than one cluster, the result is ``NaN`` for
+      ``average_method='min'`` and ``0.0`` for the other averaging methods.
+      The ``'min'`` normalization is ``0 / 0`` in this case.
 
     Examples
     --------
