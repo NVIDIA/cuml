@@ -700,6 +700,12 @@ dependencies:
           - shap
       - output_types: conda
         packages:
+          - &matplotlib_base matplotlib-base
+      - output_types: [pyproject, requirements, constraints]
+        packages:
+          - &matplotlib matplotlib
+      - output_types: conda
+        packages:
           - cuvs==27.2.*,>=0.0.0a0
           # upstream sklearn docstring tests require numpydoc<1.9
           #
@@ -763,10 +769,10 @@ dependencies:
           - *scikit_learn
       - output_types: conda
         packages:
-          - matplotlib-base
+          - *matplotlib_base
       - output_types: [requirements, constraints]
         packages:
-          - matplotlib
+          - *matplotlib
   depends_on_cuda_core:
     common:
       - output_types: [conda, constraints]

@@ -58,6 +58,7 @@ test = [
     "ipython>=7.32.0",
     "jsonschema",
     "lightgbm",
+    "matplotlib",
     "msgspec",
     "numba-cuda-mlir>=0.3.0",
     "numba-cuda>=0.22.2",
