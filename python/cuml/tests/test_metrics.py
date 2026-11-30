@@ -581,6 +581,35 @@ def test_cluster_metric_label_permutation_invariance(
     assert_almost_equal(cu_metric(y_true, 1 - y_pred), ref, decimal=4)
 
 
+@pytest.mark.parametrize("cluster_size", [50_000, 65_536, 100_000])
+@pytest.mark.parametrize(
+    "cu_metric, sk_metric",
+    [
+        (cuml.metrics.homogeneity_score, sk_homogeneity_score),
+        (cuml.metrics.completeness_score, sk_completeness_score),
+        (cuml.metrics.mutual_info_score, sk_mutual_info_score),
+        (cuml.metrics.v_measure_score, sklearn_v_measure_score),
+        (
+            cuml.metrics.adjusted_mutual_info_score,
+            sk_adjusted_mutual_info_score,
+        ),
+    ],
+)
+def test_cluster_metric_large_clusters(cu_metric, sk_metric, cluster_size):
+    # The product of a class size and a cluster size exceeds the int32 range
+    # here. In 32-bit arithmetic it would wrap around to a negative number, to
+    # zero and to a positive number for the three sizes, respectively.
+    y_true = np.repeat(np.array([0, 1], dtype=np.int32), cluster_size)
+    # Two clusters of the same size, each with a quarter of the other class
+    y_pred = y_true.copy()
+    y_pred[: cluster_size // 4] = 1
+    y_pred[-(cluster_size // 4) :] = 0
+
+    score = cu_metric(cp.asarray(y_true), cp.asarray(y_pred))
+    ref = sk_metric(y_true, y_pred)
+    np.testing.assert_allclose(score, ref, rtol=1e-8)
+
+
 AMI_AVERAGE_METHODS = ["min", "geometric", "arithmetic", "max"]
 # The expected mutual information is a sum of differences of large log-gamma
 # values, which limits the agreement with scikit-learn
