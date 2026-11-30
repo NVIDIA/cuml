@@ -178,7 +178,6 @@ files:
       - depends_on_libnvforest
       - depends_on_libraft
       - depends_on_librmm
-      - depends_on_nvforest
       - depends_on_pylibraft
       - depends_on_rmm
       - py_build_cuml
