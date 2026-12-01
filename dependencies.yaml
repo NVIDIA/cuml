@@ -122,6 +122,18 @@ files:
       - py_version
       - test_python
       - test_python_accel_sklearn
+  test_python_accel_sklearn_examples:
+    output: none
+    includes:
+      - cuda_version
+      - depends_on_cuml
+      - depends_on_cupy
+      - depends_on_libcuml
+      - depends_on_nvforest
+      - py_version
+      - test_python
+      - test_python_accel_sklearn
+      - test_python_accel_sklearn_examples
   test_python_dask:
     output: none
     includes:
@@ -727,6 +739,15 @@ dependencies:
           - matrix: {dependencies: "oldest"}
             packages:
               - scikit-learn==1.6.0
+  test_python_accel_sklearn_examples:
+    common:
+      - output_types: conda
+        packages:
+          - plotly>=6,<7
+          - polars>=1,<2
+          - pooch>=1,<2
+          - scikit-image
+          - seaborn
   test_python_dask:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
