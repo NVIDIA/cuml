@@ -1017,6 +1017,50 @@ def test_subclass_of_proxy_isnt_accelerated(Base):
     assert isinstance(sub_model, ProxyBase)
 
 
+requires_callback_metadata = pytest.mark.skipif(
+    "params" not in inspect.signature(LogisticRegression.fit).parameters,
+    reason="requires LogisticRegression.fit with callback metadata routing",
+)
+
+
+@requires_callback_metadata
+@pytest.mark.parametrize(
+    "enable_routing, error, match",
+    [
+        (False, ValueError, "only supported if enable_metadata_routing=True"),
+        (True, TypeError, "not routed to any object"),
+    ],
+)
+def test_logistic_regression_rejects_unrouted_fit_params(
+    enable_routing, error, match
+):
+    X, y = make_classification(n_samples=30, random_state=42)
+    with sklearn.config_context(enable_metadata_routing=enable_routing):
+        with pytest.raises(error, match=match):
+            LogisticRegression().fit(X, y, unexpected_metadata=1)
+
+
+@requires_callback_metadata
+def test_logistic_regression_routes_fit_params_to_callback(metadata_routing):
+    from sklearn.callback import FitCallback
+
+    received = []
+
+    class Callback(FitCallback):
+        def on_fit_task_begin(
+            self, estimator, context, *, marker=None, **kwargs
+        ):
+            received.append(marker)
+
+    callback = Callback().set_on_fit_task_begin_request(marker="fit_marker")
+    X, y = make_classification(n_samples=30, random_state=42)
+    model = LogisticRegression(solver="lbfgs").set_callbacks(callback)
+
+    assert model.fit(X, y, fit_marker="routed") is model
+    assert model._gpu is None
+    assert received and set(received) == {"routed"}
+
+
 @pytest.mark.skipif(not SKLEARN_19, reason="scikit-learn >= 1.9 required")
 def test_set_callbacks(capsys):
     from sklearn.callback import ProgressBar
