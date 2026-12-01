@@ -29,6 +29,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.neighbors import NearestNeighbors
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.utils.metadata_routing import MetadataRouter
 
 from cuml.accel import is_proxy
 from cuml.accel.estimator_proxy import ProxyBase
@@ -294,7 +295,7 @@ def test_not_implemented_attr_error():
 
 
 def test_setattr():
-    model = LinearRegression()
+    model = ElasticNet()
 
     # Hyperparameters are forwarded to CPU
     model.fit_intercept = False
@@ -359,7 +360,7 @@ def test_get_params():
 
 
 def test_set_params():
-    model = LinearRegression()
+    model = ElasticNet()
 
     # Hyperparameters are forwarded to CPU
     assert model.set_params(fit_intercept=False) is model
@@ -444,7 +445,7 @@ def test_pickle_gpu_fit():
 
 def test_pickle_cpu_fit():
     X, y = make_regression(n_samples=10)
-    model = LinearRegression(positive=True)
+    model = ElasticNet(positive=True)
     model.fit(X, y)
     # Ensure the test case is one that isn't GPU accelerated
     assert model._gpu is None
@@ -593,7 +594,7 @@ def test_fit_gpu():
 def test_fit_unsupported_params():
     """Hyperparameters not supported on GPU"""
     X, y = make_regression(n_samples=10)
-    model = LinearRegression(positive=True)
+    model = ElasticNet(positive=True)
     assert model.fit(X, y) is model
     # Fit happened on CPU
     check_is_fitted(model)
@@ -653,7 +654,7 @@ def test_fit_gpu_predict_gpu():
 
 def test_fit_cpu_predict_cpu():
     X, y = make_regression(n_samples=10)
-    model = LinearRegression(positive=True).fit(X, y)
+    model = ElasticNet(positive=True).fit(X, y)
     y_pred = model.predict(X)
     assert isinstance(y_pred, np.ndarray)
     # cpu estimator used
@@ -820,6 +821,13 @@ def test_metadata_routing(metadata_routing, fitted):
 
     # Check default metadata
     routing = model.get_metadata_routing()
+    assert type(routing) is type(model._cpu.get_metadata_routing())
+    assert routing.consumes("fit", ["sample_weight"]) == set()
+    assert routing.consumes("score", ["sample_weight"]) == set()
+    # A MetadataRouter does not expose per-method requests (scikit-learn #34137).
+    # TODO: Replace private request checks with public routing tests (NVIDIA/cuml#8979).
+    if isinstance(routing, MetadataRouter):
+        routing = model._get_metadata_request()
     assert routing.fit.requests.get("sample_weight") is None
     assert routing.score.requests.get("sample_weight") is None
 
@@ -829,6 +837,11 @@ def test_metadata_routing(metadata_routing, fitted):
 
     # Check all different ways sklearn accesses metadata report the same
     def check(routing):
+        assert routing.consumes("fit", ["sample_weight"]) == {"sample_weight"}
+        assert routing.consumes("score", ["sample_weight"]) == set()
+        if isinstance(routing, MetadataRouter):
+            # The direct request is checked separately below.
+            return
         assert routing.fit.requests["sample_weight"] is True
         assert routing.score.requests["sample_weight"] is False
 
@@ -861,6 +874,7 @@ def test_metadata_routing_consumed(metadata_routing):
 
     search = GridSearchCV(estimator=lr, param_grid={"tol": [1e-3, 1e-2]})
     search.fit(X, y, sample_weight=weights)
+    assert search.best_estimator_._gpu is not None
 
 
 @requires_array_api
@@ -1015,6 +1029,49 @@ def test_subclass_of_proxy_isnt_accelerated(Base):
     # A subclass instance still identifies as an instance
     assert isinstance(sub_model, Base)
     assert isinstance(sub_model, ProxyBase)
+
+
+requires_callback_metadata = pytest.mark.skipif(
+    "params" not in inspect.signature(LogisticRegression.fit).parameters,
+    reason="requires LogisticRegression.fit with callback metadata routing",
+)
+
+
+@requires_callback_metadata
+@pytest.mark.parametrize("enable_routing", [False, True])
+def test_logistic_regression_rejects_unrouted_fit_params(enable_routing):
+    X, y = make_classification(n_samples=30, random_state=42)
+    model = LogisticRegression()
+    with sklearn.config_context(enable_metadata_routing=enable_routing):
+        # Use the unaccelerated estimator to determine the expected error.
+        with pytest.raises(Exception) as cpu_error:
+            LogisticRegression._cpu_class().fit(X, y, unexpected_metadata=1)
+        with pytest.raises(type(cpu_error.value)) as proxy_error:
+            model.fit(X, y, unexpected_metadata=1)
+
+    assert type(proxy_error.value) is type(cpu_error.value)
+    assert model._gpu is None
+
+
+@requires_callback_metadata
+def test_logistic_regression_routes_fit_params_to_callback(metadata_routing):
+    from sklearn.callback import FitCallback
+
+    received = []
+
+    class Callback(FitCallback):
+        def on_fit_task_begin(
+            self, estimator, context, *, marker=None, **kwargs
+        ):
+            received.append(marker)
+
+    callback = Callback().set_on_fit_task_begin_request(marker="fit_marker")
+    X, y = make_classification(n_samples=30, random_state=42)
+    model = LogisticRegression(solver="lbfgs").set_callbacks(callback)
+
+    assert model.fit(X, y, fit_marker="routed") is model
+    assert model._gpu is None
+    assert received and set(received) == {"routed"}
 
 
 @pytest.mark.skipif(not SKLEARN_19, reason="scikit-learn >= 1.9 required")

@@ -941,11 +941,6 @@ def correctness_sparse(a, b, atol=0.1, rtol=0.2, threshold=0.95):
     reason="Upstream regression in umap<0.5.12 with numba >= 0.62.0",
     strict=True,
 )
-@pytest.mark.xfail(
-    reason="Fuzzy simplicial set graph mismatch (see #8796)",
-    raises=AssertionError,
-    strict=False,
-)
 def test_fuzzy_simplicial_set(n_rows, n_features, n_neighbors):
     n_clusters = 30
     random_state = 42
@@ -1654,6 +1649,21 @@ def test_inverse_transform_sparse_error():
 
     with pytest.raises(ValueError, match="sparse"):
         umap_model.inverse_transform(embedding_np[:10])
+
+
+@pytest.mark.parametrize("sparse_format", ["csr", "coo", "csc"])
+def test_sparse_transform_training_cache(sparse_format):
+    X = np.random.default_rng(42).normal(size=(50, 4)).astype("float32")
+    X = getattr(sp, f"{sparse_format}_matrix")(X)
+    model = cuUMAP(
+        n_neighbors=5,
+        n_epochs=20,
+        random_state=42,
+        hash_input=True,
+        output_type="numpy",
+    ).fit(X)
+    # Fit and transform both hash the validated CSR representation.
+    np.testing.assert_array_equal(model.transform(X.copy()), model.embedding_)
 
 
 def test_inverse_transform_dimension_mismatch():

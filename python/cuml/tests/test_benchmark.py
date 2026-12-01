@@ -33,6 +33,7 @@ from cuml.benchmark import _runner as coordinator
 from cuml.benchmark import _subprocess as runner
 from cuml.benchmark import cli, harness
 from cuml.benchmark._hashing import canonical_json
+from cuml.benchmark._selection import compile_expression, select_plan
 from cuml.benchmark.backends import base as base_backend
 from cuml.benchmark.backends import cuml as cuml_backend
 from cuml.benchmark.backends import get_backend
@@ -127,6 +128,167 @@ def document():
         "profiles": {"standard": dict(PROFILE)},
         "cases": [_request()],
     }
+
+
+@pytest.mark.parametrize(
+    "expression, expected",
+    [
+        ("", True),
+        ("  ", True),
+        ("pCa", True),
+        ("pca.fit", True),
+        ("matrix and rows=64 and features=8 and dtype=float32", True),
+        ("PCA or UMAP and predict", True),
+        ("(PCA or UMAP) and predict", False),
+        ("not (UMAP or predict)", True),
+        ("not not PCA", True),
+        ("PCA and not fit", False),
+        ("scikit-learn", False),
+        ("n_components", False),
+    ],
+)
+def test_keyword_expression(expression, expected):
+    case = resolve_case(_request(), PROFILE)
+    assert compile_expression(expression)(case) is expected
+    assert compile_expression(case.label)(case)
+    assert compile_expression(case.workload_id())(case)
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "PCA UMAP",
+        "PCA and",
+        "or PCA",
+        "()",
+        "(PCA",
+        "PCA)",
+        "not",
+        "PCA or or fit",
+    ],
+)
+def test_invalid_keyword_expression(expression):
+    with pytest.raises(SuiteError, match="invalid -k expression"):
+        compile_expression(expression)
+
+
+def test_keyword_selection_resolved_profiles(document, tmp_path):
+    document["profiles"]["standard"]["size_scale"] = 0.5
+    document["cases"][0]["dataset"]["shape"].update(rows=200, features=16)
+    document["cases"].append(_request(estimator="TruncatedSVD"))
+    plan = load_suite(_write_suite(tmp_path, document))
+    selected = select_plan(plan, "rows=100 and features=16")
+    assert selected.runs[0].cases == (plan.runs[0].cases[0],)
+    assert selected.runs[0].cases[0] is plan.runs[0].cases[0]
+    assert select_plan(plan, "").runs == plan.runs
+    with pytest.raises(SuiteError, match="no benchmark cases match"):
+        select_plan(plan, "rows=64")
+
+
+def test_cli_collect_only(document, tmp_path, monkeypatch, capsys):
+    document["providers"] = ["cuml", "scikit-learn"]
+    document["cases"][0]["providers"] = ["cuml"]
+    document["cases"].append(
+        _request(estimator="TruncatedSVD", providers=["scikit-learn"])
+    )
+    path = _write_suite(tmp_path, document)
+    output = tmp_path / "untouched"
+    monkeypatch.chdir(tmp_path)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail(
+            "collection must not prepare backends or execute benchmarks"
+        )
+
+    monkeypatch.setattr(cli, "_run_plan", forbidden)
+    monkeypatch.setattr(cli, "default_output_path", forbidden)
+    monkeypatch.setattr(harness, "run_suite", forbidden)
+    monkeypatch.setattr(harness, "generate_data", forbidden)
+    monkeypatch.setattr(
+        cuml_backend.CumlBackend, "bootstrap_process", forbidden
+    )
+    monkeypatch.setattr(cuml_backend.CumlBackend, "prepare_process", forbidden)
+    argv = [
+        "--suite",
+        str(path),
+        "--provider",
+        "cuml",
+        "--provider",
+        "scikit-learn",
+        "-k",
+        "pca",
+        "--collect-only",
+    ]
+    assert cli.main(argv) == 0
+    first = capsys.readouterr().out
+    assert "cuml — 1 selected / 1 available" in first
+    assert "scikit-learn — 0 selected / 1 available" in first
+    assert (
+        "PCA.fit  dataset=matrix  rows=64  features=8  dtype=float32" in first
+    )
+    assert "Collected 1 case across 1 provider." in first
+    assert cli.main([*argv, "--output", str(output)]) == 0
+    assert capsys.readouterr().out == first
+    assert not output.exists()
+    assert not (tmp_path / ".benchmarks").exists()
+    with pytest.raises(SystemExit) as exc:
+        cli.main([*argv, "--resume", "--output", str(output)])
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("expression", ["PCA", "-missing or PCA"])
+def test_cli_keyword_workers_and_resume(
+    document, tmp_path, monkeypatch, expression
+):
+    monkeypatch.delenv("CUML_ACCEL_ENABLED", raising=False)
+    document["cases"].append(_request(estimator="TruncatedSVD"))
+    path = _write_suite(tmp_path, document)
+    output = tmp_path / "results"
+    argv = [
+        "--suite",
+        str(path),
+        "--provider",
+        "scikit-learn",
+        "--output",
+        str(output),
+    ]
+    expected = select_plan(load_suite(path), "PCA").runs[0].cases
+    assert cli.main([*argv, f"-k={expression}"]) == 0
+    artifact_path = output / "scikit-learn.json"
+    artifact = json.loads(artifact_path.read_text())
+    assert [result["id"] for result in artifact["results"]] == [
+        case.workload_id() for case in expected
+    ]
+    assert f"-k={expression}" in artifact["run"]["command"]["argv"]
+    assert cli.main([*argv, "-k", "PCA and not UMAP", "--resume"]) == 0
+    resumed = json.loads(artifact_path.read_text())
+    assert resumed["results"] == artifact["results"]
+    assert resumed["run"]["id"] == artifact["run"]["id"]
+    assert cli.main([*argv, "--resume"]) == 1
+    assert json.loads(artifact_path.read_text()) == resumed
+
+
+@pytest.mark.parametrize("expression", ["PCA and", "unknown-estimator"])
+def test_cli_keyword_errors_do_not_write(document, tmp_path, expression):
+    path = _write_suite(tmp_path, document)
+    output = tmp_path / "untouched"
+    for flags in [[], ["--collect-only"]]:
+        with pytest.raises(SystemExit) as exc:
+            cli.main(
+                [
+                    "--suite",
+                    str(path),
+                    "--provider",
+                    "scikit-learn",
+                    "--output",
+                    str(output),
+                    "-k",
+                    expression,
+                    *flags,
+                ]
+            )
+        assert exc.value.code == 2
+        assert not output.exists()
 
 
 def test_provider_qualified_estimator_workers(document, tmp_path, monkeypatch):
@@ -317,6 +479,37 @@ def test_estimator_benchmark_coverage():
         .runs[0]
         .cases
     } == expected
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [[], ["balanced"], ["wide", "diagnostic"], ["thin", "wide"], ["", " "]],
+)
+def test_case_tags_are_metadata(tags):
+    case = resolve_case(_request(tags=tags), PROFILE)
+    assert case.tags == tuple(tags)
+    assert (
+        case.workload_id() == resolve_case(_request(), PROFILE).workload_id()
+    )
+    result = _benchmark(case)
+    assert result["extensions"][harness.EXTENSION]["tags"] == tags
+
+
+def test_tags_preserved_on_failure_and_across_profiles():
+    request = _request(tags=["balanced"])
+    case = resolve_case(request, PROFILE)
+    failed = harness._base_result(_suite(case), case, PACKAGE)
+    assert failed["outcome"]["status"] == "failed"
+    assert failed["extensions"][harness.EXTENSION]["tags"] == ["balanced"]
+    smoke = resolve_case(request, {**PROFILE, "size_scale": 0.01})
+    assert smoke.tags == case.tags
+    assert resolve_case(_request(), PROFILE).tags == ()
+
+
+@pytest.mark.parametrize("tags", [["thin", "thin"], ["", ""], [" ", " "]])
+def test_duplicate_case_tags(tags):
+    with pytest.raises(SuiteError, match="duplicate tags"):
+        resolve_case(_request(tags=tags), PROFILE)
 
 
 def test_packaged_suites_are_valid_and_roundtrip():
@@ -759,7 +952,7 @@ def test_estimator_lifecycle_and_inputs(
     case = resolve_case(request, {**PROFILE, "warmups": warmups})
     X = np.arange(case.generated_rows * 8).reshape(-1, 8)
     y = np.arange(case.generated_rows)
-    monkeypatch.setattr(harness, "_generate_data", lambda *args: (X, y))
+    monkeypatch.setattr(harness, "generate_data", lambda *args: (X, y))
     instances, calls = [], []
 
     class Estimator:
@@ -838,7 +1031,7 @@ def test_only_synchronized_operation_is_timed(monkeypatch, operation):
         def score(self, *args):
             pytest.fail("must not score during benchmarking")
 
-    def generate(case, provider):
+    def generate(case):
         events.append("generate")
         return np.ones((case.generated_rows, case.features)), np.zeros(
             case.generated_rows
@@ -846,7 +1039,7 @@ def test_only_synchronized_operation_is_timed(monkeypatch, operation):
 
     backend = get_backend("cpu")
     monkeypatch.setattr(backend, "load_estimator", lambda spec: Estimator)
-    monkeypatch.setattr(harness, "_generate_data", generate)
+    monkeypatch.setattr(harness, "generate_data", generate)
     monkeypatch.setattr(
         backend,
         "synchronize",
@@ -908,8 +1101,19 @@ def test_gpu_synchronization_failure_fails_observation(
     monkeypatch.setattr(backend, "load_estimator", lambda spec: Estimator)
     monkeypatch.setattr(
         harness,
-        "_generate_data",
-        lambda case, backend: (np.ones((64, 8)), None),
+        "generate_data",
+        lambda case: (np.ones((64, 8)), None),
+    )
+    monkeypatch.setattr(
+        backend, "prepare_inputs", lambda inputs, runtime: inputs
+    )
+    monkeypatch.setattr(backend, "convert_data", lambda value, **kwargs: value)
+    monkeypatch.setattr(
+        backend,
+        "instrumentation",
+        lambda *args: contextlib.nullcontext(
+            base_backend.VerificationResult()
+        ),
     )
     monkeypatch.setattr(importlib, "import_module", lambda name: cupy)
     result = _benchmark(resolve_case(_request(), PROFILE), provider="cuml")
@@ -1153,6 +1357,7 @@ def test_cli_artifact_checkpoint_and_resume(registered_suite, monkeypatch):
         "schema",
         "methodology",
         "plan",
+        "tags",
         "provider",
         "software",
         "system",
@@ -1174,6 +1379,10 @@ def test_resume_rejects_incompatible_artifact(registered_suite, change):
         artifact["run"]["extensions"][harness.EXTENSION]["execution_plan"][0][
             "repetitions"
         ] += 1
+    elif change == "tags":
+        artifact["run"]["extensions"][harness.EXTENSION]["execution_plan"][0][
+            "tags"
+        ] = ["wide"]
     elif change == "provider":
         artifact["run"]["extensions"][harness.EXTENSION][change] = "changed"
     elif change == "unknown_id":
@@ -1965,16 +2174,34 @@ def _real_backend_smoke(provider, workload, output, *, report_phase):
             X[case.training_rows :] if case.lifecycle == "inference" else X
         )
         assert actual.dtype == np.dtype(case.dtypes["X"])
-        assert sparse.isspmatrix_csr(actual) == (case.input_format == "csr")
+        if provider == "cuml":
+            import cupy as cp
+            from cupyx.scipy import sparse as device_sparse
+
+            assert device_sparse.isspmatrix_csr(actual) == (
+                case.input_format == "csr"
+            )
+            assert isinstance(actual, cp.ndarray) or device_sparse.issparse(
+                actual
+            )
+            host = actual.get()
+        else:
+            assert sparse.isspmatrix_csr(actual) == (
+                case.input_format == "csr"
+            )
+            host = actual
         if case.input_format == "csr":
             for name in ("data", "indices", "indptr"):
                 np.testing.assert_array_equal(
-                    getattr(actual, name), getattr(expected, name)
+                    getattr(host, name), getattr(expected, name)
                 )
         else:
-            np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_array_equal(host, expected)
         calls.append(actual.shape)
-        return invoke(estimator, *args)
+        output = invoke(estimator, *args)
+        if provider == "cuml" and case.lifecycle == "inference":
+            assert isinstance(output, cp.ndarray)
+        return output
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(cls, case.operation, observe)
@@ -2006,6 +2233,119 @@ def test_real_backend_smoke(monkeypatch, tmp_path, provider, workload):
         timeout=90,
     )
     _validate_artifact(artifact)
+
+
+@pytest.mark.parametrize("kind", ["dense", "csr", "categorical"])
+def test_native_device_preparation_and_output_contract(kind):
+    import cudf
+    import cupy as cp
+    from cupyx.scipy import sparse as device_sparse
+
+    import cuml
+
+    backend = get_backend("cuml")
+    request = _request()
+    if kind == "categorical":
+        request["dataset"].update(generator="categorical")
+    elif kind == "csr":
+        request["dataset"]["format"] = "csr"
+    case = resolve_case(request, PROFILE)
+    X_host, y_host = generate_data(case)
+    X = backend.convert_data(
+        X_host,
+        representation="csr"
+        if kind == "csr"
+        else "dataframe"
+        if kind == "categorical"
+        else "array",
+    )
+    y = backend.convert_data(y_host, representation="array")
+    assert isinstance(y, cp.ndarray)
+    if kind == "categorical":
+        assert isinstance(X, cudf.DataFrame)
+        np.testing.assert_array_equal(X.to_numpy(), X_host.to_numpy())
+    elif kind == "csr":
+        assert device_sparse.isspmatrix_csr(X)
+        np.testing.assert_array_equal(X.get().toarray(), X_host.toarray())
+    else:
+        assert isinstance(X, cp.ndarray)
+        np.testing.assert_array_equal(X.get(), X_host)
+    inputs = (X, y)
+    assert backend.prepare_inputs(inputs) is inputs
+    assert cuml.global_settings.output_type is None
+    with backend.instrumentation(None, "measurement", 0):
+        assert cuml.global_settings.output_type is None
+
+
+def test_native_instrumentation_rejects_nondefault_output_type():
+    import cuml
+
+    backend = get_backend("cuml")
+    with cuml.using_output_type("numpy"):
+        with pytest.raises(ValueError, match="default global output_type"):
+            with backend.instrumentation(None, "measurement", 0):
+                pytest.fail("nondefault output type must be rejected")
+        assert cuml.global_settings.output_type == "numpy"
+
+
+@pytest.mark.parametrize("output_type", ["numpy", "pandas"])
+def test_native_estimator_rejects_host_output_default(output_type):
+    class Estimator:
+        def __init__(self):
+            self.output_type = output_type
+
+    with pytest.raises(ValueError, match="device-resident estimator outputs"):
+        get_backend("cuml").construct_estimator(Estimator, {})
+
+
+def test_native_preparation_precedes_initial_fit_and_timing(monkeypatch):
+    backend = get_backend("cuml")
+    events = []
+    X_device, y_device = object(), object()
+
+    class Estimator:
+        def __init__(self, **kwargs):
+            events.append("construct")
+
+        def fit(self, X, y):
+            assert X is X_device and y is y_device
+            events.append("fit")
+            return self
+
+        def predict(self, X):
+            assert X is X_device
+            events.append("predict")
+            return X
+
+    def convert(value, *, representation):
+        events.append("convert")
+        return X_device if value.ndim == 2 else y_device
+
+    monkeypatch.setattr(backend, "convert_data", convert)
+    monkeypatch.setattr(backend, "load_estimator", lambda spec: Estimator)
+    monkeypatch.setattr(
+        backend, "synchronize", lambda value=None: events.append("sync")
+    )
+    monkeypatch.setattr(
+        harness.time, "perf_counter", lambda: events.append("clock") or 1.0
+    )
+    request = _request(operation="predict", fit_input_selection=["X", "y"])
+    request["dataset"]["shape"]["train_rows"] = 32
+    result = _benchmark(resolve_case(request, PROFILE), provider="cuml")
+    assert result["outcome"] == {"status": "success"}
+    assert (
+        events
+        == [
+            "convert",
+            "convert",
+            "convert",
+            "sync",
+            "construct",
+            "fit",
+            "sync",
+        ]
+        + ["sync", "clock", "predict", "sync", "clock"] * 3
+    )
 
 
 @pytest.mark.parametrize("inference", [False, True])
@@ -2063,8 +2403,9 @@ def test_dask_inputs_are_persisted_before_execution(monkeypatch, inference):
     monkeypatch.setattr(backend, "load_estimator", lambda spec: Estimator)
     monkeypatch.setattr(backend, "synchronize", lambda value=None: None)
     monkeypatch.setattr(
-        harness, "_generate_data", lambda *args: (Input("X"), Input("y"))
+        harness, "generate_data", lambda *args: (Input("X"), Input("y"))
     )
+    monkeypatch.setattr(backend, "convert_data", lambda value, **kwargs: value)
     request = _request()
     if inference:
         request.update(operation="predict", fit_input_selection=["X", "y"])
@@ -2220,11 +2561,14 @@ def test_dask_synchronization_propagates_failure(
 def test_dask_input_conversion(estimator):
     cp = pytest.importorskip("cupy")
     pytest.importorskip("dask_cudf")
-    case = resolve_case(_request(estimator=estimator), PROFILE)
     X = np.arange(512, dtype=np.float32).reshape(64, 8)
     y = np.arange(64, dtype=np.int64) % 3
-    converted_X, converted_y = get_backend("cuml.dask").convert_data(
-        case, X, y
+    provider = get_provider("cuml.dask")
+    converted_X = provider.convert_data(
+        X, estimator=estimator, role="X", representation="array"
+    )
+    converted_y = provider.convert_data(
+        y, estimator=estimator, role="y", representation="array"
     )
     assert isinstance(converted_X._meta, cp.ndarray)
     cp.testing.assert_array_equal(converted_X.compute(), cp.asarray(X))
@@ -2264,15 +2608,28 @@ def test_distributed_effective_parameters_are_an_object(distributed):
     assert result["parameters"]["effective"] == expected
 
 
-def test_dask_dbscan_uses_local_input():
+def test_dask_dbscan_uses_local_input(monkeypatch):
     case = resolve_case(_request(estimator="DBSCAN"), PROFILE)
     X = np.zeros((64, 8), dtype=np.float32)
     y = np.zeros(64, dtype=np.int64)
-    converted_X, converted_y = get_backend("cuml.dask").convert_data(
-        case, X, y
+    spec = get_provider("cuml.dask").estimator_spec(case.estimator)
+    backend = get_backend("cuml.dask")
+    monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
+    monkeypatch.setattr(
+        backend,
+        "convert_data",
+        lambda *args, **kwargs: pytest.fail(
+            "host inputs must bypass conversion"
+        ),
     )
-    assert converted_X is X
-    assert converted_y is y
+    monkeypatch.setattr(
+        backend, "prepare_inputs", lambda inputs, client: inputs
+    )
+    monkeypatch.setattr(backend, "load_estimator", lambda spec: object)
+    prepared = harness._prepare_case(
+        _suite(case, provider="cuml.dask"), case, spec
+    )
+    assert prepared.operation_args[0] is X
 
 
 @pytest.mark.parametrize("count", [0, 1])
@@ -2584,6 +2941,47 @@ def test_run_command_forwards_output(monkeypatch, capfd):
     assert captured.err == "progress €\n"
 
 
+@pytest.mark.parametrize("initial_timeout", [False, True])
+@pytest.mark.parametrize("returncode", [0, 7])
+def test_run_command_missing_stderr_snapshot(
+    monkeypatch, capsys, initial_timeout, returncode
+):
+    monkeypatch.setattr(
+        runner.locale, "getpreferredencoding", lambda _: "utf-8"
+    )
+    snapshots = [b"progress \xe2", None, b"progress \xe2\x82\xac\n"]
+    if initial_timeout:
+        snapshots.insert(0, None)
+
+    class Process:
+        stderr = SimpleNamespace(close=lambda: None)
+
+        def __init__(self, command, **kwargs):
+            self.command = command
+            self.returncode = returncode
+            self.snapshots = iter(snapshots)
+
+        def communicate(self, timeout):
+            snapshot = next(self.snapshots)
+            if snapshot == snapshots[-1]:
+                return None, snapshot
+            raise subprocess.TimeoutExpired(
+                self.command, timeout, stderr=snapshot
+            )
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(runner.subprocess, "Popen", Process)
+    if returncode:
+        with pytest.raises(RuntimeError) as error:
+            runner.run_command(["worker"], {})
+        assert str(error.value) == ("worker exited with status 7:\nprogress €")
+    else:
+        runner.run_command(["worker"], {})
+    assert capsys.readouterr().err == "progress €\n"
+
+
 @pytest.mark.skipif(
     os.name != "posix", reason="process group cleanup is POSIX-specific"
 )
@@ -2606,10 +3004,13 @@ def test_run_interrupt_stops_provider_and_descendant(tmp_path, monkeypatch):
             raise KeyboardInterrupt
 
     monkeypatch.setattr(runner.subprocess, "Popen", InterruptedProcess)
+    tmp_file = tmp_path / "pids.json.tmp"
+    # Write then rename so pid_file never exists with partial contents.
     script = (
-        "import json, os, subprocess, sys, time; "
+        "import json, os, pathlib, subprocess, sys, time; "
         "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)']); "
-        f"open({str(pid_file)!r}, 'w').write(json.dumps([os.getpid(), child.pid])); "
+        f"pathlib.Path({str(tmp_file)!r}).write_text(json.dumps([os.getpid(), child.pid])); "
+        f"os.replace({str(tmp_file)!r}, {str(pid_file)!r}); "
         "time.sleep(120)"
     )
     with pytest.raises(KeyboardInterrupt):
@@ -2729,3 +3130,104 @@ def test_run_worker_diagnostic_failures_continue(
         assert all(
             process.status() == psutil.STATUS_ZOMBIE for process in alive
         )
+
+
+@pytest.mark.parametrize("inference", [False, True])
+def test_harness_converts_selected_host_partitions(monkeypatch, inference):
+    request = _request()
+    if inference:
+        request.update(operation="predict", fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["train_rows"] = 32
+    case = resolve_case(request, PROFILE)
+    X = np.arange(case.generated_rows * 8).reshape(-1, 8)
+    y = np.arange(case.generated_rows)
+    calls = []
+
+    class RecordingProvider(Provider):
+        def convert_data(self, value, *, estimator, role, representation):
+            assert estimator == case.estimator
+            assert representation == "array"
+            calls.append((role, value))
+            return value + 1
+
+    provider = get_provider("scikit-learn")
+    preparation_calls = []
+    client = object()
+
+    def prepare_inputs(inputs, runtime):
+        assert runtime is client
+        preparation_calls.append(inputs)
+        return tuple(value + 10 for value in inputs)
+
+    monkeypatch.setattr(provider.backend, "prepare_inputs", prepare_inputs)
+    monkeypatch.setitem(
+        PROVIDERS,
+        "scikit-learn",
+        RecordingProvider(provider.backend, provider.catalog),
+    )
+    monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
+    monkeypatch.setattr(
+        provider.backend, "load_estimator", lambda spec: object
+    )
+    prepared = harness._prepare_case(
+        _suite(case),
+        case,
+        provider.estimator_spec("PCA"),
+        client,
+    )
+    assert prepared.estimator_class is object
+    assert len(preparation_calls) == 1
+    assert len(preparation_calls[0]) == (3 if inference else 1)
+    for actual, (_, original) in zip(preparation_calls[0], calls, strict=True):
+        np.testing.assert_array_equal(actual, original + 1)
+    assert [role for role, _ in calls] == (
+        ["X", "X", "y"] if inference else ["X"]
+    )
+    measured_X = X[32:] if inference else X
+    np.testing.assert_array_equal(calls[0][1], measured_X)
+    np.testing.assert_array_equal(prepared.operation_args[0], measured_X + 11)
+    if inference:
+        np.testing.assert_array_equal(calls[1][1], X[:32])
+        np.testing.assert_array_equal(calls[2][1], y[:32])
+        np.testing.assert_array_equal(prepared.fit_args[0], X[:32] + 11)
+        np.testing.assert_array_equal(prepared.fit_args[1], y[:32] + 11)
+    else:
+        assert prepared.fit_args is None
+
+
+@pytest.mark.parametrize("shape", [(64, 8), (64,)])
+def test_native_conversion_preserves_shape_and_values(shape):
+    host = np.ones(shape)
+    device = get_backend("cuml").convert_data(host, representation="array")
+    np.testing.assert_array_equal(host, device.get())
+
+
+@pytest.mark.parametrize(
+    "provider, representation",
+    [
+        (provider, representation)
+        for provider in ["scikit-learn", "cuml", "cuml.dask"]
+        for representation in ["array", "csr", "dataframe", "series"]
+        if (provider, representation) != ("cuml.dask", "csr")
+    ],
+)
+def test_structural_conversion_contract(provider, representation):
+    backend = get_provider(provider).backend
+    value = np.arange(12, dtype=np.float32)
+    if representation in {"csr", "dataframe"}:
+        value = value.reshape(4, 3)
+    if provider == "cuml.dask":
+        pytest.importorskip(
+            "dask.array" if representation == "array" else "dask_cudf"
+        )
+    converted = backend.convert_data(value, representation=representation)
+    if hasattr(converted, "compute"):
+        converted = converted.compute()
+    if hasattr(converted, "to_numpy"):
+        converted = converted.to_numpy()
+    elif hasattr(converted, "get"):
+        converted = converted.get()
+    if sparse.issparse(converted):
+        converted = converted.toarray()
+    np.testing.assert_array_equal(converted, value)
+    assert converted.dtype == value.dtype

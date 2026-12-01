@@ -78,32 +78,30 @@ requirements:
     - ${{ stdlib("c") }}
   host:
     - cuda-version =${{ cuda_version }}
-    - cudf =${{ minor_version }}
     # skipping Cython 3.2.7 because of https://github.com/cython/cython/issues/7781
     - cython >=3.2.2,!=3.2.7
     - libcuml =${{ version }}
-    - nvforest =${{ minor_version }}
     - pip
     - pylibraft =${{ minor_version }}
     - python =${{ py_abi_min }}
     - python-abi3 ${{ py_abi_min }}.*
     - rapids-build-backend >=0.4.0,<0.5.0
     - rapids-logger =0.3
+    - rmm =${{ minor_version }}
     - scikit-build-core>=0.11.0
-    - treelite ${{ treelite_version }}
+    - treelite ${{ treelite_version_build }}
     - cuda-cudart-dev
     - if: cuda_major == "12"
       then: cuda-bindings >=12.9.3,<13.0
       else: cuda-bindings >=13.0.2,<14.0
   run:
     - ${{ pin_compatible("cuda-version", upper_bound="x", lower_bound="x") }}
+    - cuda-core >=1.0.0,<2.0.0
     - cudf =${{ minor_version }}
     - cupy >=14.0.1,!=14.1.0
     - joblib >=0.11
     - libcuml =${{ version }}
     - librmm =${{ minor_version }}
-    - numba >=0.60.0,<0.65.0
-    - numba-cuda >=0.22.2
     - numpy >=2.0,<3.0
     - nvforest =${{ minor_version }}
     - scikit-learn >=1.6
@@ -113,7 +111,7 @@ requirements:
     - python
     - rapids-logger =0.3
     - rich
-    - treelite ${{ treelite_version }}
+    - treelite ${{ treelite_version_run }}
     - if: cuda_major == "12"
       then: cuda-bindings >=12.9.3,<13.0
       else: cuda-bindings >=13.0.2,<14.0

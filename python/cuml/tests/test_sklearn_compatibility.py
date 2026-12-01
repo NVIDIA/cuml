@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import sklearn
+from nvforest import GPUForestInferenceClassifier, GPUForestInferenceRegressor
 from sklearn.datasets import make_blobs
 from sklearn.metrics.pairwise import linear_kernel
 from sklearn.utils import estimator_checks
@@ -17,6 +18,7 @@ from cuml.cluster import (
     KMeans,
     SpectralClustering,
 )
+from cuml.cluster.hdbscan.hdbscan import _HDBSCANState
 from cuml.compose import ColumnTransformer
 from cuml.covariance import EmpiricalCovariance, LedoitWolf
 from cuml.decomposition import PCA, IncrementalPCA, TruncatedSVD
@@ -55,8 +57,10 @@ from cuml.neighbors import (
     KernelDensity,
     KNeighborsClassifier,
     KNeighborsRegressor,
+    LocalOutlierFactor,
     NearestNeighbors,
 )
+from cuml.neighbors.nearest_neighbors import RBCIndex
 from cuml.preprocessing import (
     Binarizer,
     FunctionTransformer,
@@ -116,6 +120,8 @@ ESTIMATORS = [
     KNeighborsRegressor(),
     KNeighborsClassifier(),
     KernelDensity(),
+    LocalOutlierFactor(),
+    LocalOutlierFactor(novelty=True),
     EmpiricalCovariance(),
     LedoitWolf(),
     Lars(),
@@ -141,6 +147,8 @@ ESTIMATORS = [
     LabelEncoder(),
     LabelBinarizer(),
     TargetEncoder(multi_feature_mode="independent"),
+    OneVsRestClassifier(GaussianNB()),
+    OneVsOneClassifier(GaussianNB()),
 ]
 
 
@@ -170,9 +178,6 @@ def _all_cuml_estimators():
 
 
 EXCLUDED = {
-    # Meta-estimators
-    OneVsRestClassifier: "Meta-estimator, requires an inner estimator",
-    OneVsOneClassifier: "Meta-estimator, requires an inner estimator",
     # Preprocessing (vendored sklearn)
     MinMaxScaler: "Vendored sklearn preprocessing, not yet tested",
     MaxAbsScaler: "Vendored sklearn preprocessing, not yet tested",
@@ -245,6 +250,12 @@ XFAILS = {
         "check_methods_subset_invariance": "UMAP results depend on data subset",
         "check_transformer_preserve_dtypes": "UMAP returns float32 embeddings",
     },
+    LocalOutlierFactor: {
+        "check_outliers_train": "LocalOutlierFactor returns float32 scores",
+        "check_outliers_train(readonly_memmap=True)": (
+            "LocalOutlierFactor returns float32 scores"
+        ),
+    },
     Lasso: {
         "check_sample_weight_equivalence_on_sparse_data": "Sample weights not equal to repeating data",
     },
@@ -287,8 +298,11 @@ if missing := set(XFAILS).difference((type(est) for est in ESTIMATORS)):
 )
 @pytest.mark.filterwarnings("ignore:Changing solver to 'svd'.*:UserWarning")
 @pytest.mark.filterwarnings("ignore:The number of bins.*:UserWarning")
+@pytest.mark.filterwarnings(
+    "ignore:n_neighbors.*is greater than the total number of samples.*:UserWarning"
+)
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
-def test_sklearn_compatible_estimator(estimator, check):
+def test_sklearn_compatible_estimator(estimator, check, monkeypatch):
     check_name = estimator_checks._get_check_estimator_ids(check)
 
     if isinstance(estimator, RandomForestRegressor) and (
@@ -306,6 +320,35 @@ def test_sklearn_compatible_estimator(estimator, check):
         pytest.skip(
             "SpectralEmbedding may fail on the input used in this test; "
             "see https://github.com/NVIDIA/cuml/issues/8782"
+        )
+
+    if check_name == "check_estimator_internal_state_unchanged_by_inference":
+        # sklearn #34729 pickles each attribute separately for diagnostics,
+        # bypassing the estimator's __getstate__. Keep its whole-estimator
+        # comparison and represent just the opaque GPU objects by identity.
+        # Their serializable model state is already captured by __getstate__.
+        # This workaround can ideally be dropped once all supported versions
+        # that run this check include the fix for scikit-learn #35592.
+        # https://github.com/scikit-learn/scikit-learn/issues/35592
+        opaque_types = (
+            RBCIndex,
+            _HDBSCANState,
+            GPUForestInferenceClassifier,
+            GPUForestInferenceRegressor,
+        )
+        opaque_objects = {}
+
+        class _CuMLStatePickler(estimator_checks._StatePickler):
+            def reducer_override(self, obj):
+                if isinstance(obj, opaque_types):
+                    # Keep objects alive so an ID cannot be reused during the check.
+                    key = id(obj)
+                    opaque_objects.setdefault(key, obj)
+                    return (int, (key,))
+                return super().reducer_override(obj)
+
+        monkeypatch.setattr(
+            estimator_checks, "_StatePickler", _CuMLStatePickler
         )
 
     check(estimator)
