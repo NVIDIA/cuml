@@ -44,7 +44,7 @@ endfunction()
 # CPM_nvforest_SOURCE=/path/to/local/nvforest
 find_and_configure_nvforest(VERSION          ${CUML_MIN_VERSION_nvforest}
         FORK             chyunsu3
-        PINNED_TAG       7519ffcb66c35f66f472c0b141c4bdca8dc83815
+        PINNED_TAG       e73485bf0b229725358c25ba0f4d5da58553d0aa
         EXCLUDE_FROM_ALL ${CUML_EXCLUDE_NVFOREST_FROM_ALL}
         # When PINNED_TAG above doesn't match cuml,
         # force local nvforest clone in build directory
