@@ -25,7 +25,6 @@ jobs:
       - conda-python-tests-cudf-pandas-integration
       - conda-python-scikit-learn-accel-tests
       - conda-python-cuml-accel-upstream-tests
-      - conda-python-sklearn-examples-tests # Temporary validation for #8982; remove before merge.
       - conda-notebook-tests
       - docs-build
       - docs-build-matrix
@@ -457,23 +456,6 @@ jobs:
       # One run for each dependencies config on amd64, breaking ties by highest Python version
       matrix_filter: map(select(.ARCH == "amd64")) | sort_by(.PY_VER) | unique_by(.DEPENDENCIES)
       matrix_type: pull-request
-  # Temporary validation for #8982; remove before merge.
-  conda-python-sklearn-examples-tests:
-    needs: conda-python-build
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
-      packages: read
-      pull-requests: read
-    secrets: inherit # zizmor: ignore[secrets-inherit]
-    uses: rapidsai/shared-workflows/.github/workflows/conda-python-tests.yaml@main
-    with:
-      build_type: pull-request
-      script: "ci/test_python_sklearn_examples.sh"
-      # Match the post-merge examples matrix while consuming this PR's build artifacts.
-      matrix_filter: map(select(.ARCH == "amd64")) | group_by(.CUDA_VER|split(".")|map(tonumber)|.[0]) | map(max_by([.CUDA_VER,.PY_VER]|map(split(".")|map(tonumber))))
-      matrix_type: nightly
   conda-notebook-tests:
     needs: [conda-python-build, changed-files]
     permissions:
