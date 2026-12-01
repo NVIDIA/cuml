@@ -29,6 +29,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.neighbors import NearestNeighbors
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.utils.metadata_routing import MetadataRouter
 
 from cuml.accel import is_proxy
 from cuml.accel.estimator_proxy import ProxyBase
@@ -820,6 +821,14 @@ def test_metadata_routing(metadata_routing, fitted):
 
     # Check default metadata
     routing = model.get_metadata_routing()
+    assert type(routing) is type(model._cpu.get_metadata_routing())
+    assert routing.consumes("fit", ["sample_weight"]) == set()
+    assert routing.consumes("score", ["sample_weight"]) == set()
+    # A MetadataRouter does not expose per-method requests (scikit-learn #34137).
+    # TODO: Replace the private request checks with public routing tests that
+    # distinguish None (reject supplied metadata) from False (ignore it).
+    if isinstance(routing, MetadataRouter):
+        routing = model._get_metadata_request()
     assert routing.fit.requests.get("sample_weight") is None
     assert routing.score.requests.get("sample_weight") is None
 
@@ -829,6 +838,11 @@ def test_metadata_routing(metadata_routing, fitted):
 
     # Check all different ways sklearn accesses metadata report the same
     def check(routing):
+        assert routing.consumes("fit", ["sample_weight"]) == {"sample_weight"}
+        assert routing.consumes("score", ["sample_weight"]) == set()
+        if isinstance(routing, MetadataRouter):
+            # The direct request is checked separately below.
+            return
         assert routing.fit.requests["sample_weight"] is True
         assert routing.score.requests["sample_weight"] is False
 
@@ -861,6 +875,7 @@ def test_metadata_routing_consumed(metadata_routing):
 
     search = GridSearchCV(estimator=lr, param_grid={"tol": [1e-3, 1e-2]})
     search.fit(X, y, sample_weight=weights)
+    assert search.best_estimator_._gpu is not None
 
 
 @requires_array_api
