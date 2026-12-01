@@ -1038,20 +1038,19 @@ requires_callback_metadata = pytest.mark.skipif(
 
 
 @requires_callback_metadata
-@pytest.mark.parametrize(
-    "enable_routing, error, match",
-    [
-        (False, ValueError, "only supported if enable_metadata_routing=True"),
-        (True, TypeError, "not routed to any object"),
-    ],
-)
-def test_logistic_regression_rejects_unrouted_fit_params(
-    enable_routing, error, match
-):
+@pytest.mark.parametrize("enable_routing", [False, True])
+def test_logistic_regression_rejects_unrouted_fit_params(enable_routing):
     X, y = make_classification(n_samples=30, random_state=42)
+    model = LogisticRegression()
     with sklearn.config_context(enable_metadata_routing=enable_routing):
-        with pytest.raises(error, match=match):
-            LogisticRegression().fit(X, y, unexpected_metadata=1)
+        # Use the unaccelerated estimator to determine the expected error.
+        with pytest.raises(Exception) as cpu_error:
+            LogisticRegression._cpu_class().fit(X, y, unexpected_metadata=1)
+        with pytest.raises(type(cpu_error.value)) as proxy_error:
+            model.fit(X, y, unexpected_metadata=1)
+
+    assert type(proxy_error.value) is type(cpu_error.value)
+    assert model._gpu is None
 
 
 @requires_callback_metadata
