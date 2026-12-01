@@ -14,7 +14,8 @@ rapids-mamba-retry install --yes -n test \
     "plotly>=6,<7" \
     "polars>=1,<2" \
     "pooch>=1,<2" \
-    scikit-image
+    scikit-image \
+    seaborn
 
 EXITCODE=0
 trap "EXITCODE=1" ERR
