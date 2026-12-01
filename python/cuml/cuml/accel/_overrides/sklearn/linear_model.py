@@ -46,7 +46,8 @@ class LogisticRegression(ProxyBase):
         # Let sklearn route or reject them rather than dropping them on GPU.
         if params:
             raise UnsupportedOnGPU("Extra fit parameters are not supported")
-        return self._gpu.fit(X, y, sample_weight=sample_weight)
+        self._gpu.fit(X, y, sample_weight=sample_weight)
+        return self
 
 
 class Ridge(ProxyBase):
