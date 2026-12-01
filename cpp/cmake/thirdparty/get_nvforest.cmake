@@ -43,8 +43,8 @@ endfunction()
 # To use a different nvForest locally, set the CMake variable
 # CPM_nvforest_SOURCE=/path/to/local/nvforest
 find_and_configure_nvforest(VERSION          ${CUML_MIN_VERSION_nvforest}
-        FORK             chyunsu3
-        PINNED_TAG       e73485bf0b229725358c25ba0f4d5da58553d0aa
+        FORK             rapidsai
+        PINNED_TAG       ${rapids-cmake-checkout-tag}
         EXCLUDE_FROM_ALL ${CUML_EXCLUDE_NVFOREST_FROM_ALL}
         # When PINNED_TAG above doesn't match cuml,
         # force local nvforest clone in build directory
