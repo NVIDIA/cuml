@@ -742,6 +742,9 @@ dependencies:
   test_python_accel_sklearn_examples:
     common:
       - output_types: conda
+        # These packages are used by upstream scikit-learn examples cloned
+        # during CI. Their imports may not appear in this repository; check
+        # the upstream examples before removing any of these dependencies.
         packages:
           - plotly>=6,<7
           - polars>=1,<2
