@@ -27,6 +27,9 @@ namespace Optimize {
 
 using namespace ML;
 
+// find_ab stores coefficients and gradients in float, but evaluates the curve and its partial
+// derivatives with double intermediates. Using float throughout can worsen convergence and fit
+// quality for non-default spread and min_dist.
 template <typename T, int TPB_X, typename Lambda>
 CUML_KERNEL void map_kernel(T* output, T* X, int n_rows, T* coef, Lambda grad)
 {
@@ -52,7 +55,8 @@ void f(T* input, int n_rows, T* coef, T* preds)
 
   // Function: 1/1+ax^(2b)
   map_kernel<T, TPB_X><<<grid, blk>>>(preds, input, n_rows, coef, [] __device__(T x, T a, T b) {
-    return T(1.0) / (T(1.0) + a * pow(x, T(2.0) * b));
+    double power = pow(static_cast<double>(x), 2.0 * b);
+    return 1.0 / (1.0 + a * power);
   });
 }
 
@@ -83,7 +87,8 @@ void abLossGrads(
   raft::copy(a_deriv.data(), input, n_rows, stream);
   map_kernel<T, TPB_X><<<grid, blk, 0, stream>>>(
     a_deriv.data(), a_deriv.data(), n_rows, coef, [] __device__ __host__(T x, T a, T b) {
-      return -(pow(x, T(2.0) * b)) / pow((T(1.0) + a * pow(x, T(2.0) * b)), T(2.0));
+      double power = pow(static_cast<double>(x), 2.0 * b);
+      return -power / pow(1.0 + a * power, 2.0);
     });
 
   raft::linalg::eltwiseMultiply(a_deriv.data(), a_deriv.data(), residuals.data(), n_rows, stream);
@@ -96,8 +101,8 @@ void abLossGrads(
   raft::copy(b_deriv.data(), input, n_rows, stream);
   map_kernel<T, TPB_X><<<grid, blk, 0, stream>>>(
     b_deriv.data(), b_deriv.data(), n_rows, coef, [] __device__ __host__(T x, T a, T b) {
-      return -(T(2.0) * a * pow(x, T(2.0) * b) * log(x)) /
-             pow(T(1.0) + a * pow(x, T(2.0) * b), T(2.0));
+      double power = pow(static_cast<double>(x), 2.0 * b);
+      return -(2.0 * a * power * log(x)) / pow(1.0 + a * power, 2.0);
     });
 
   /**
