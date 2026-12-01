@@ -327,6 +327,9 @@ def test_sklearn_compatible_estimator(estimator, check, monkeypatch):
         # bypassing the estimator's __getstate__. Keep its whole-estimator
         # comparison and represent just the opaque GPU objects by identity.
         # Their serializable model state is already captured by __getstate__.
+        # This workaround can ideally be dropped once all supported versions
+        # that run this check include the fix for scikit-learn #35592.
+        # https://github.com/scikit-learn/scikit-learn/issues/35592
         opaque_types = (
             RBCIndex,
             _HDBSCANState,
