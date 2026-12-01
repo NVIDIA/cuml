@@ -16,10 +16,17 @@
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
 import datetime
+import glob
+import itertools
 import os
 import sys
 import textwrap
+import tomllib
+import xml.etree.ElementTree as ET
 
+import jinja2
+import yaml
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import Version
 
 import cuml
@@ -33,6 +40,72 @@ sys.path.insert(0, os.path.abspath("sphinxext"))
 from github_link import make_linkcode_resolve  # noqa
 
 
+# -- Render supported_versions.rst from its template ------------------------
+
+
+def _constraints(requirements):
+    """Map package name to its version constraint.
+
+    Entries that aren't PEP 508 requirements (conda-only syntax such as
+    ``doxygen=1.18.0``) are skipped. So are packages listed with different
+    constraints. Using either in the template fails the build.
+    """
+    found = {}
+    for text in requirements:
+        try:
+            requirement = Requirement(text)
+        except InvalidRequirement:
+            continue
+        found.setdefault(requirement.name, set()).add(requirement.specifier)
+    # SpecifierSet's str() sorts alphabetically, put lower bounds first
+    return {
+        name: ",".join(
+            sorted(
+                map(str, specifiers.pop()),
+                key=lambda s: (not s.startswith(">"), s),
+            )
+        )
+        for name, specifiers in found.items()
+        if len(specifiers) == 1
+    }
+
+
+def render_supported_versions():
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.join(here, "..", "..")
+    with open(
+        os.path.join(root, "python", "cuml", "pyproject.toml"), "rb"
+    ) as f:
+        project = tomllib.load(f)["project"]
+    pip = itertools.chain(
+        project["dependencies"], *project["optional-dependencies"].values()
+    )
+    conda = []
+    for path in glob.glob(
+        os.path.join(root, "conda", "environments", "all_cuda-*.yaml")
+    ):
+        with open(path) as f:
+            dependencies = yaml.safe_load(f)["dependencies"]
+        # Skip the 'pip:' sub-list
+        conda += [d for d in dependencies if isinstance(d, str)]
+
+    with open(os.path.join(here, "supported_versions.rst.template")) as f:
+        template = jinja2.Template(
+            f.read(),
+            undefined=jinja2.StrictUndefined,
+            keep_trailing_newline=True,
+        )
+    with open(os.path.join(here, "supported_versions.rst"), "w") as f:
+        f.write(
+            template.render(
+                versions=_constraints(pip), conda_versions=_constraints(conda)
+            )
+        )
+
+
+render_supported_versions()
+
+
 # -- General configuration ------------------------------------------------
 
 # If your documentation needs a minimal Sphinx version, state it here.
@@ -43,6 +116,7 @@ from github_link import make_linkcode_resolve  # noqa
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
+    "breathe",
     "numpydoc",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
@@ -56,7 +130,64 @@ extensions = [
     "sphinx_markdown_tables",
     "sphinx_copybutton",
     "sphinx_design",
+    "sphinx_llm.txt",
 ]
+
+# configuration for 'sphinx-llm'
+# Notebook examples write model files in the source directory. Build Markdown
+# after HTML to avoid concurrent writes from separate notebook executions.
+llms_txt_build_parallel = False
+llms_txt_summary_enabled = False
+llms_txt_suppress_unknown_node_warnings = True
+
+breathe_projects = {
+    "cuml": os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "../../cpp/xml")
+    )
+}
+breathe_default_project = "cuml"
+
+
+def clean_doxygen_xml(path: str) -> None:
+    # Doxygen 1.9.1 emits concepts and instantiations that Sphinx cannot parse,
+    # duplicates enum IDs, and gives TSNE_INIT::PCA the same C++ target as ML::PCA.
+    for filename in glob.glob(os.path.join(path, "*.xml")):
+        tree = ET.parse(filename)
+        changed = False
+        for section in tree.findall(".//sectiondef"):
+            for member in list(section.findall("memberdef")):
+                type_node = member.find("type")
+                type_text = (
+                    "".join(type_node.itertext())
+                    if type_node is not None
+                    else ""
+                )
+                if type_text in {"concept", "template void"}:
+                    section.remove(member)
+                    changed = True
+                    continue
+
+                if member.get("kind") != "enum":
+                    continue
+                member_id = member.get("id", "")
+                for value in list(member.findall("enumvalue")):
+                    if (
+                        member.findtext("name") == "TSNE_INIT"
+                        and value.findtext("name") == "PCA"
+                    ):
+                        member.remove(value)
+                        changed = True
+                    elif not value.get("id", "").startswith(member_id):
+                        value.set(
+                            "id", f"{member_id}_{value.findtext('name')}"
+                        )
+                        changed = True
+        if changed:
+            tree.write(filename, encoding="UTF-8", xml_declaration=True)
+
+
+for project_path in breathe_projects.values():
+    clean_doxygen_xml(project_path)
 
 ipython_mplbackend = "str"
 
@@ -209,10 +340,16 @@ texinfo_documents = [
     ),
 ]
 
+with open("../../RAPIDS_BRANCH", "r") as f:
+    branch = f.read().strip()
+intersphinx_version = "latest" if branch == "main" else version
+
 # Example configuration for intersphinx: refer to the Python standard library.
 intersphinx_mapping = {
-    # Main consumes the latest published documentation from RAPIDS dependencies.
-    "cudf": ("https://docs.nvidia.com/cudf/latest/", None),
+    "cudf": (
+        f"https://docs.nvidia.com/cudf/{intersphinx_version}/",
+        None,
+    ),
     "numpy": ("https://numpy.org/doc/stable/", None),
     "python": ("https://docs.python.org/3", None),
     # TODO: re-enable once scipy docs are more reliable
@@ -223,7 +360,10 @@ intersphinx_mapping = {
         "https://nvidia.github.io/cuda-python/cuda-core/latest/",
         None,
     ),
-    "rmm": ("https://docs.nvidia.com/rmm/latest/", None),
+    "rmm": (
+        f"https://docs.nvidia.com/rmm/{intersphinx_version}/",
+        None,
+    ),
 }
 
 # Config numpydoc

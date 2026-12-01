@@ -6,36 +6,20 @@
 #pragma once
 
 #include "batched-levelalgo/builder.cuh"
-#include "batched-levelalgo/quantiles.cuh"
-#include "treelite_util.h"
 
 #include <cuml/common/logger.hpp>
 #include <cuml/tree/flatnode.h>
 
 #include <raft/core/handle.hpp>
-#include <raft/core/nvtx.hpp>
 #include <raft/util/cudart_utils.hpp>
 
-#include <treelite/c_api.h>
 #include <treelite/tree.h>
 
 #include <algorithm>
-#include <climits>
 #include <cstdint>
 #include <iomanip>
 #include <locale>
-#include <map>
-#include <numeric>
-#include <random>
 #include <vector>
-
-/** check for treelite runtime API errors and assert accordingly */
-
-#define TREELITE_CHECK_RET(call)                                                                 \
-  do {                                                                                           \
-    int status = call;                                                                           \
-    ASSERT(status >= 0, "TREELITE FAIL: call='%s'. Reason:%s\n", #call, TreeliteGetLastError()); \
-  } while (0)
 
 namespace ML {
 
@@ -49,18 +33,6 @@ inline bool is_dev_ptr(const void* p)
   cudaError_t err = cudaPointerGetAttributes(&pointer_attr, p);
   if (err == cudaSuccess) {
     return (pointer_attr.devicePointer || pointer_attr.type == cudaMemoryTypeDevice);
-  } else {
-    err = cudaGetLastError();
-    return false;
-  }
-}
-
-inline bool is_host_ptr(const void* p)
-{
-  cudaPointerAttributes pointer_attr;
-  cudaError_t err = cudaPointerGetAttributes(&pointer_attr, p);
-  if (err == cudaSuccess) {
-    return (pointer_attr.hostPointer || pointer_attr.type == cudaMemoryTypeUnregistered);
   } else {
     err = cudaGetLastError();
     return false;
@@ -105,11 +77,11 @@ std::string get_node_text(const std::string& prefix,
     }
     oss << tree->vector_leaf[idx * tree->num_outputs + tree->num_outputs - 1];
 
-    oss << "], best_metric_val: " << node.BestMetric() << ")";
+    oss << "], best_metric_val: " << node.WeightedImpurityDecrease() << ")";
   } else {
     oss << "("
         << "colid: " << node.ColumnId() << ", quesval: " << node.QueryValue()
-        << ", best_metric_val: " << node.BestMetric() << ")";
+        << ", best_metric_val: " << node.WeightedImpurityDecrease() << ")";
   }
 
   if (!node.IsLeaf()) {
@@ -131,7 +103,7 @@ std::string get_node_json(const std::string& prefix, const TreeMetaDataNode<T, L
   if (!node.IsLeaf()) {
     oss << prefix << "{\"nodeid\": " << idx << ", \"split_feature\": " << node.ColumnId()
         << ", \"split_threshold\": " << to_string_high_precision(node.QueryValue())
-        << ", \"gain\": " << to_string_high_precision(node.BestMetric());
+        << ", \"gain\": " << to_string_high_precision(node.WeightedImpurityDecrease());
     oss << ", \"instance_count\": " << node.InstanceCount();
     oss << ", \"yes\": " << node.LeftChildId() << ", \"no\": " << (node.RightChildId())
         << ", \"children\": [\n";
@@ -329,62 +301,6 @@ class DecisionTree {
         .train();
     } else {
       ASSERT(false, "Unknown split criterion.");
-    }
-  }
-
-  template <class DataT, class LabelT>
-  static void predict(const raft::handle_t& handle,
-                      const DT::TreeMetaDataNode<DataT, LabelT>& tree,
-                      const DataT* rows,
-                      std::size_t n_rows,
-                      std::size_t n_cols,
-                      DataT* predictions,
-                      int num_outputs,
-                      rapids_logger::level_enum verbosity)
-  {
-    if (verbosity >= rapids_logger::level_enum::off) { default_logger().set_level(verbosity); }
-    ASSERT(is_host_ptr(rows) && is_host_ptr(predictions),
-           "DT Error: Current impl. expects both input and predictions to be CPU "
-           "pointers.\n");
-
-    ASSERT(tree.sparsetree.size() != 0,
-           "Cannot predict w/ empty tree, tree size %zu",
-           tree.sparsetree.size());
-
-    predict_all(tree, rows, n_rows, n_cols, predictions, num_outputs);
-  }
-
-  template <class DataT, class LabelT>
-  static void predict_all(const DT::TreeMetaDataNode<DataT, LabelT>& tree,
-                          const DataT* rows,
-                          std::size_t n_rows,
-                          std::size_t n_cols,
-                          DataT* preds,
-                          int num_outputs)
-  {
-    for (std::size_t row_id = 0; row_id < n_rows; row_id++) {
-      predict_one(&rows[row_id * n_cols], tree, preds + row_id * num_outputs, num_outputs);
-    }
-  }
-
-  template <class DataT, class LabelT>
-  static void predict_one(const DataT* row,
-                          const DT::TreeMetaDataNode<DataT, LabelT>& tree,
-                          DataT* preds_out,
-                          int num_outputs)
-  {
-    std::size_t idx = 0;
-    auto n          = tree.sparsetree[idx];
-    while (!n.IsLeaf()) {
-      if (row[n.ColumnId()] <= n.QueryValue()) {
-        idx = n.LeftChildId();
-      } else {
-        idx = n.RightChildId();
-      }
-      n = tree.sparsetree[idx];
-    }
-    for (int i = 0; i < num_outputs; i++) {
-      preds_out[i] += tree.vector_leaf[idx * num_outputs + i];
     }
   }
 

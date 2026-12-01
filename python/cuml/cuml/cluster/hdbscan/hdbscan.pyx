@@ -503,15 +503,14 @@ class HDBSCAN(InteropMixin, ClusterMixin, CMajorInputTagMixin, Base):
     Recursively merges the pair of clusters that minimally increases a
     given linkage distance.
 
-    Note that while the algorithm is generally deterministic and should
-    provide matching results between RAPIDS and the Scikit-learn Contrib
-    versions, the construction of the k-nearest neighbors graph and
-    minimum spanning tree can introduce differences between the two
-    algorithms, especially when several nearest neighbors around a
-    point might have the same distance. While the differences in
-    the minimum spanning trees alone might be subtle, they can
-    (and often will) lead to some points being assigned different
-    cluster labels between the two implementations.
+    Note that while the algorithm is generally deterministic and should provide
+    similar results with the Scikit-learn Contrib version, the construction of
+    the k-nearest neighbors graph and minimum spanning tree can introduce
+    differences between the two algorithms, especially when several nearest
+    neighbors around a point might have the same distance. While the
+    differences in the minimum spanning trees alone might be subtle, they can
+    (and often will) lead to some points being assigned different cluster
+    labels between the two implementations.
 
     Parameters
     ----------
@@ -536,7 +535,9 @@ class HDBSCAN(InteropMixin, ClusterMixin, CMajorInputTagMixin, Base):
         itself. For ``k >= 2``, to match
         ``sklearn.cluster.HDBSCAN(min_samples=k)``, use
         ``cuml.cluster.HDBSCAN(min_samples=k - 1)``. The ``k = 1`` case is not
-        supported by cuML. If 'None', it defaults to the min_cluster_size.
+        supported by cuML. If ``None``, it defaults to ``min_cluster_size``;
+        in that case changing ``min_cluster_size`` will also affect the core
+        distances.
 
     cluster_selection_epsilon : float, optional (default=0.0)
         A distance threshold. Clusters below this value will be merged.

@@ -21,8 +21,8 @@
 #include <rmm/device_uvector.hpp>
 #include <rmm/exec_policy.hpp>
 
-#include <cub/cub.cuh>
-#include <cuda/std/algorithm>
+#include <cub/device/device_segmented_radix_sort.cuh>
+#include <cuda/std/algorithm.lower_bound.h>
 #include <thrust/iterator/counting_iterator.h>
 #include <thrust/iterator/transform_iterator.h>
 #include <thrust/scan.h>

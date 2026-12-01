@@ -89,8 +89,10 @@ struct Dataset {
   void deallocate(const raft::handle_t& handle, const DatasetParams& p)
   {
     auto stream = handle.get_stream();
-    X.release();
-    y.release();
+    X.resize(0, stream);
+    X.shrink_to_fit(stream);
+    y.resize(0, stream);
+    y.shrink_to_fit(stream);
   }
 
   /** whether the current dataset is for classification or regression */

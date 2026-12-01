@@ -5,7 +5,7 @@
 # cmake-format: on
 # =============================================================================
 
-cmake_minimum_required(VERSION 4.0 FATAL_ERROR)
+cmake_minimum_required(VERSION 4.3 FATAL_ERROR)
 
 include(../../cmake/rapids_config.cmake)
 
@@ -109,7 +109,6 @@ add_subdirectory(cuml/metrics/cluster)
 add_subdirectory(cuml/neighbors)
 add_subdirectory(cuml/solvers)
 add_subdirectory(cuml/svm)
-add_subdirectory(cuml/tsa)
 
 # Include the pth file in the built wheel
 install(FILES "_zz_cuml_accel.pth" DESTINATION ".")

@@ -23,7 +23,7 @@
 #include <rmm/device_scalar.hpp>
 #include <rmm/device_uvector.hpp>
 
-#include <cub/cub.cuh>
+#include <cub/device/device_radix_sort.cuh>
 #include <thrust/device_ptr.h>
 #include <thrust/execution_policy.h>
 #include <thrust/iterator/constant_iterator.h>
@@ -513,6 +513,19 @@ class KernelCache {
   }
 
   /**
+   * @brief Finish processing a working set without updating the cache
+   *
+   * A block solve can legitimately produce no coefficient updates. In that
+   * case there is no full kernel tile to process, but the working-set state
+   * still needs to be closed before another working set can be initialized.
+   */
+  void FinishWorkingSet()
+  {
+    ASSERT(cache_state == CacheState::WS_INITIALIZED, "Working set not initialized!");
+    cache_state = CacheState::READY;
+  }
+
+  /**
    * @brief Retrieve kernel indices
    *
    * Returns the reordered (!) workspace indices corresponding
@@ -804,7 +817,7 @@ class KernelCache {
   {
     int n = n_rows;
     raft::linalg::unaryOp(
-      vec_idx, ws_idx, n_ws, [n] __device__(math_t y) { return y < n ? y : y - n; }, stream);
+      vec_idx, ws_idx, n_ws, [n] __device__(int idx) { return idx < n ? idx : idx - n; }, stream);
   }
 
  private:
