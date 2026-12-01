@@ -213,7 +213,7 @@ class DecisionTree {
     const std::int64_t nrows,
     const LabelT* labels,
     rmm::device_uvector<std::int64_t>* row_ids,
-    int unique_labels,
+    int n_outputs,
     DecisionTreeParams params,
     uint64_t seed,
     const Quantiles<DataT>& quantiles,
@@ -242,7 +242,7 @@ class DecisionTree {
                                                                              nrows,
                                                                              ncols,
                                                                              row_ids,
-                                                                             unique_labels,
+                                                                             n_outputs,
                                                                              quantiles,
                                                                              row_major)
           .train();
@@ -258,7 +258,7 @@ class DecisionTree {
                                                                      nrows,
                                                                      ncols,
                                                                      row_ids,
-                                                                     unique_labels,
+                                                                     n_outputs,
                                                                      quantiles,
                                                                      row_major)
         .train();
@@ -279,7 +279,7 @@ class DecisionTree {
                                                                          nrows,
                                                                          ncols,
                                                                          row_ids,
-                                                                         unique_labels,
+                                                                         n_outputs,
                                                                          quantiles,
                                                                          row_major)
           .train();
@@ -295,7 +295,7 @@ class DecisionTree {
                                                                  nrows,
                                                                  ncols,
                                                                  row_ids,
-                                                                 unique_labels,
+                                                                 n_outputs,
                                                                  quantiles,
                                                                  row_major)
         .train();
