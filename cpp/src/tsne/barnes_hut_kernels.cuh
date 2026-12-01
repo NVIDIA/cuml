@@ -124,13 +124,16 @@ CUML_KERNEL __launch_bounds__(THREADS1) void BoundingBoxKernel(value_idx* restri
   sminy[i] = miny;
   smaxy[i] = maxy;
 
-  for (auto j = THREADS1 / 2; j > i; j /= 2) {
+  // Every thread must reach each barrier before the next reduction step.
+  for (auto j = THREADS1 / 2; j > 0; j /= 2) {
     __syncthreads();
-    const auto k = i + j;
-    sminx[i] = minx = fminf(minx, sminx[k]);
-    smaxx[i] = maxx = fmaxf(maxx, smaxx[k]);
-    sminy[i] = miny = fminf(miny, sminy[k]);
-    smaxy[i] = maxy = fmaxf(maxy, smaxy[k]);
+    if (i < j) {
+      const auto k = i + j;
+      sminx[i] = minx = fminf(minx, sminx[k]);
+      smaxx[i] = maxx = fmaxf(maxx, smaxx[k]);
+      sminy[i] = miny = fminf(miny, sminy[k]);
+      smaxy[i] = maxy = fmaxf(maxy, smaxy[k]);
+    }
   }
 
   if (i == 0) {
