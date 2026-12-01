@@ -825,8 +825,7 @@ def test_metadata_routing(metadata_routing, fitted):
     assert routing.consumes("fit", ["sample_weight"]) == set()
     assert routing.consumes("score", ["sample_weight"]) == set()
     # A MetadataRouter does not expose per-method requests (scikit-learn #34137).
-    # TODO: Replace the private request checks with public routing tests that
-    # distinguish None (reject supplied metadata) from False (ignore it).
+    # TODO: Replace private request checks with public routing tests (NVIDIA/cuml#8979).
     if isinstance(routing, MetadataRouter):
         routing = model._get_metadata_request()
     assert routing.fit.requests.get("sample_weight") is None
