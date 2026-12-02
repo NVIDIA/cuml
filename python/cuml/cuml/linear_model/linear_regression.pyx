@@ -86,7 +86,7 @@ class LinearRegression(InteropMixin,
 
     Parameters
     ----------
-    algorithm : {'auto', 'cholesky', 'eig', 'svd', 'lsmr', 'nnls', 'qr', 'svd-qr', 'svd-jacobi'}, \
+    algorithm : {'auto', 'cholesky', 'svd', 'lsmr', 'nnls', 'eig', 'qr', 'svd-qr', 'svd-jacobi'}, \
                 default='auto'
         The algorithm to use when fitting:
 
@@ -95,16 +95,12 @@ class LinearRegression(InteropMixin,
           and 'svd' otherwise.
 
         - 'cholesky': uses a cholesky decomposition of the covariance matrix,
-          falling back to an eigendecomposition if that's singular. This is
+          falling back to 'svd' if that's not positive definite. This is
           typically the fastest dense solver, and is competitive for sparse
           matrices. It doesn't support sparse ``X`` when ``fit_intercept=True``.
 
-        - 'eig': uses an eigendecomposition of the covariance matrix. It is
-          faster than SVD, but potentially unstable. It doesn't support
-          multi-target ``y`` or sparse ``X``.
-
-        - 'svd' or 'svd-jacobi': uses an SVD decomposition. It's slower, but
-          stable. It doesn't support sparse ``X``.
+        - 'svd': uses an SVD decomposition. It's slower, but stable. It doesn't
+          support sparse ``X``.
 
         - 'lsmr': uses ``cupyx.scipy.sparse.linalg.lsmr``, an iterative
           algorithm. It is typically the fastest sparse solver, and competitive
@@ -114,11 +110,17 @@ class LinearRegression(InteropMixin,
           set method. It requires ``positive=True``, and doesn't support
           sparse ``X``.
 
+        - 'eig': uses an eigendecomposition of the covariance matrix. It is
+          faster than SVD, but potentially unstable. It doesn't support
+          multi-target ``y`` or sparse ``X``.
+
         - 'qr': uses QR decomposition and solves ``Rx = Q^T y``. It's faster
           than SVD, but doesn't support multi-target ``y`` or sparse ``X``.
 
-        - 'svd-qr': computes SVD decomposition using QR algorithm. It's the
-          slowest option. It doesn't support multi-target ``y`` or sparse ``X``.
+        - 'svd-qr' and 'svd-jacobi': computes SVD decomposition using QR or
+          Jacobi algorithms respectively. These are roughly the same as `'svd'`
+          above, but go through cuml's C++ layer - in certain situations their
+          outputs may diverge slightly from 'svd'.
 
     fit_intercept : boolean (default = True)
         If True, LinearRegression tries to correct for the global mean of y.
@@ -380,7 +382,7 @@ class LinearRegression(InteropMixin,
         elif self.algorithm == "cholesky" and sp.issparse(X) and self.fit_intercept:
             solver = "lsmr"
             fallback_reason = "sparse X with `fit_intercept=True`"
-        elif self.algorithm in ("cholesky", "lsmr"):
+        elif self.algorithm in ("cholesky", "svd", "lsmr"):
             solver = self.algorithm
         elif sp.issparse(X):
             solver = "lsmr"
@@ -414,7 +416,7 @@ class LinearRegression(InteropMixin,
                 may_mutate_sample_weight=sample_weight_is_copy,
             )
         else:
-            coef, intercept, _ = fit_least_squares(
+            coef, intercept, _, _ = fit_least_squares(
                 X,
                 y,
                 sample_weight=sample_weight,
@@ -423,7 +425,6 @@ class LinearRegression(InteropMixin,
                 may_mutate_X=X_is_copy or not self.copy_X,
                 may_mutate_y=y_is_copy,
                 solver=solver,
-                cholesky_warn_if_singular=False,
             )
 
         self.coef_ = coef
