@@ -763,10 +763,14 @@
   - "sklearn.neighbors.tests.test_neighbors::test_neighbors_metrics[42-float64-canberra]"
   - "sklearn.neighbors.tests.test_neighbors::test_neighbors_metrics[42-float64-haversine]"
   - "sklearn.neighbors.tests.test_neighbors::test_neighbors_metrics[42-float64-minkowski]"
-- reason: Multi-output targets not supported
+- reason: Multi-output classification targets not supported
   marker: cuml_accel_rf_multioutput_targets_not_supported
   tests:
   - "sklearn.ensemble.tests.test_forest::test_forest_classifier_oob[True-X3-y3-0.18-array-RandomForestClassifier]"
+- reason: sklearn uses numpy global RNG
+  marker: cuml_accel_rf_oob_sampling
+  tests:
+  - "sklearn.ensemble.tests.test_forest::test_forest_multioutput_integral_regression_target[RandomForestRegressor]"
 - reason: OOB score accuracy slightly below sklearn
   marker: cuml_accel_rf_oob_score_accuracy
   strict: false
@@ -774,6 +778,15 @@
   - "sklearn.ensemble.tests.test_forest::test_forest_classifier_oob[True-X2-y2-0.65-array-RandomForestClassifier]"
   - "sklearn.ensemble.tests.test_forest::test_forest_classifier_oob[oob_score1-X2-y2-0.65-array-RandomForestClassifier]"
   - "sklearn.ensemble.tests.test_forest::test_forest_regressor_oob[True-X0-y0-0.7-array-RandomForestRegressor]"
+- reason: Dense multi-output regression trains with cuML and sparse input falls back to sklearn, so leaf IDs can differ
+  marker: cuml_accel_rf_sparse_dense_equivalence
+  tests:
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[coo_array-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[coo_matrix-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csc_array-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csc_matrix-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csr_array-RandomForestRegressor]"
+  - "sklearn.ensemble.tests.test_forest::test_sparse_input[csr_matrix-RandomForestRegressor]"
 - reason: These tests sometimes fail due to new deprecation warnings in SciPy 1.16
   marker: cuml_accel_scipy_1_16
   condition: scikit-learn>=1.6
