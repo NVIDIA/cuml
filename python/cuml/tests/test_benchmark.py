@@ -82,7 +82,7 @@ def _request(**changes):
         "parameters": {"n_components": 2},
         "dataset": {
             "generator": "matrix",
-            "shape": {"rows": 64, "features": 8},
+            "shape": {"train_rows": 64, "features": 8},
         },
         **changes,
     }
@@ -174,7 +174,9 @@ def test_invalid_keyword_expression(expression):
 
 def test_keyword_selection_resolved_profiles(document, tmp_path):
     document["profiles"]["standard"]["size_scale"] = 0.5
-    document["cases"][0]["dataset"]["shape"].update(rows=200, features=16)
+    document["cases"][0]["dataset"]["shape"].update(
+        train_rows=200, features=16
+    )
     document["cases"].append(_request(estimator="TruncatedSVD"))
     plan = load_suite(_write_suite(tmp_path, document))
     selected = select_plan(plan, "rows=100 and features=16")
@@ -543,7 +545,7 @@ def test_packaged_suites_are_valid_and_roundtrip():
     "timeout,expected", [("omitted", 10), (None, None), (3, 3)]
 )
 @pytest.mark.parametrize(
-    "scale,partitions", [(0.01, (33, 1, 32)), (0.5, (76, 26, 50))]
+    "scale,partitions", [(0.01, (64, 32, 32)), (0.5, (82, 32, 50))]
 )
 def test_python_and_yaml_resolution_agree(
     document, tmp_path, timeout, expected, scale, partitions
@@ -551,7 +553,7 @@ def test_python_and_yaml_resolution_agree(
     request = document["cases"][0]
     request.update(operation="transform", fit_input_selection=["X"])
     request["dataset"].update(dtype={"X": "float64", "y": "int64"})
-    request["dataset"]["shape"].update(rows=101, train_rows=51)
+    request["dataset"]["shape"].update(test_rows=101, train_rows=51)
     profile = document["profiles"]["standard"]
     profile.update(size_scale=scale, timeout_sec=10)
     if timeout != "omitted":
@@ -591,7 +593,7 @@ def test_python_and_yaml_resolution_agree(
         ("estimator", "incompatible"),
         ("generator", "must not exceed features"),
         ("fit_inputs", "fit_input_selection is required"),
-        ("train_rows", "train_rows is required"),
+        ("test_rows", "test_rows is required"),
         ("duplicate", "duplicate case identity"),
         ("accel_warmup", "at least one warmup"),
     ],
@@ -606,7 +608,7 @@ def test_invalid_suite_requests_are_rejected(
     elif change == "unknown":
         case["dataset"]["shape"]["typo"] = 1
     elif change == "boolean":
-        case["dataset"]["shape"]["rows"] = True
+        case["dataset"]["shape"]["train_rows"] = True
     elif change == "zero":
         profile["repetitions"] = 0
     elif change == "nonfinite":
@@ -617,9 +619,9 @@ def test_invalid_suite_requests_are_rejected(
         case["dataset"].update(
             generator="classification", parameters={"n_informative": 9}
         )
-    elif change in {"fit_inputs", "train_rows"}:
+    elif change in {"fit_inputs", "test_rows"}:
         case["operation"] = "transform"
-        if change == "train_rows":
+        if change == "test_rows":
             case["fit_input_selection"] = ["X"]
     elif change == "duplicate":
         duplicate = copy.deepcopy(case)
@@ -768,6 +770,9 @@ def test_workload_identity_contract():
         == "sha256:af3343fed9b578a2561c486766d45f38dc1a6c6e5bacc5a9477d97f8a8dc1e28"
     )
     request = _request(operation="transform", fit_input_selection=["X"])
+    request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+        "train_rows"
+    ]
     request["dataset"]["shape"]["train_rows"] = 128
     case = resolve_case(request, PROFILE)
     explicit = copy.deepcopy(request)
@@ -842,7 +847,7 @@ def test_generated_inputs_match_workload(
     request = _request(
         dataset={
             "generator": kind,
-            "shape": {"rows": 128, "features": 8},
+            "shape": {"train_rows": 128, "features": 8},
             "dtype": dtype,
             "format": input_format,
             "parameters": parameters,
@@ -909,7 +914,7 @@ def test_generated_dataset_is_independent_of_estimator(
             parameters={},
             dataset={
                 "generator": kind,
-                "shape": {"rows": 64, "features": 8},
+                "shape": {"train_rows": 64, "features": 8},
             },
         ),
         PROFILE,
@@ -948,6 +953,9 @@ def test_estimator_lifecycle_and_inputs(
         request["fit_input_selection"] = (
             ["y"] if selection == ("y",) else ["X", "y"]
         )
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     case = resolve_case(request, {**PROFILE, "warmups": warmups})
     X = np.arange(case.generated_rows * 8).reshape(-1, 8)
@@ -1056,6 +1064,9 @@ def test_only_synchronized_operation_is_timed(monkeypatch, operation):
     request = _request(operation=operation)
     if operation == "predict":
         request.update(fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     result = _benchmark(resolve_case(request, PROFILE))
     assert result["outcome"] == {"status": "success"}
@@ -1271,7 +1282,7 @@ def registered_suite(monkeypatch, tmp_path):
                     parameters={"fail": fail},
                     dataset={
                         "generator": "matrix",
-                        "shape": {"rows": rows, "features": 2},
+                        "shape": {"train_rows": rows, "features": 2},
                     },
                 )
                 for rows, fail in [(32, True), (64, False)]
@@ -2064,6 +2075,9 @@ def test_spawned_case_completes(tmp_path, monkeypatch):
     request = _request(
         operation="transform", fit_input_selection=["X"], timeout_sec=60
     )
+    request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+        "train_rows"
+    ]
     request["dataset"]["shape"]["train_rows"] = 32
     case = resolve_case(request, PROFILE)
     output = tmp_path / "artifact.json"
@@ -2158,7 +2172,7 @@ def _real_backend_smoke(provider, workload, output, *, report_phase):
             dtype="float64",
             parameters={"density": 0.25},
         )
-        request["dataset"]["shape"].update(rows=128, train_rows=128)
+        request["dataset"]["shape"].update(test_rows=128, train_rows=128)
     case = resolve_case(request, {**PROFILE, "repetitions": 1})
     X, _ = generate_data(case)
     provider_spec = get_provider(provider)
@@ -2330,6 +2344,9 @@ def test_native_preparation_precedes_initial_fit_and_timing(monkeypatch):
         harness.time, "perf_counter", lambda: events.append("clock") or 1.0
     )
     request = _request(operation="predict", fit_input_selection=["X", "y"])
+    request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+        "train_rows"
+    ]
     request["dataset"]["shape"]["train_rows"] = 32
     result = _benchmark(resolve_case(request, PROFILE), provider="cuml")
     assert result["outcome"] == {"status": "success"}
@@ -2409,6 +2426,9 @@ def test_dask_inputs_are_persisted_before_execution(monkeypatch, inference):
     request = _request()
     if inference:
         request.update(operation="predict", fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     result = _benchmark(
         resolve_case(request, PROFILE), provider="cuml.dask", client=runtime
@@ -3137,6 +3157,9 @@ def test_harness_converts_selected_host_partitions(monkeypatch, inference):
     request = _request()
     if inference:
         request.update(operation="predict", fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     case = resolve_case(request, PROFILE)
     X = np.arange(case.generated_rows * 8).reshape(-1, 8)
@@ -3231,3 +3254,35 @@ def test_structural_conversion_contract(provider, representation):
         converted = converted.toarray()
     np.testing.assert_array_equal(converted, value)
     assert converted.dtype == value.dtype
+
+
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+def test_explicit_dataset_populations(operation):
+    request = _request(operation=operation)
+    request["dataset"]["shape"].update(train_rows=100, test_rows=50)
+    if operation == "predict":
+        request["fit_input_selection"] = ["X"]
+    case = resolve_case(request, PROFILE)
+    assert (case.training_rows, case.test_rows, case.generated_rows) == (
+        100,
+        50,
+        150,
+    )
+    assert case.measured_rows == (100 if operation == "fit" else 50)
+    tiny = resolve_case(request, {**PROFILE, "size_scale": 0.01})
+    assert (tiny.training_rows, tiny.test_rows, tiny.generated_rows) == (
+        32,
+        32,
+        64,
+    )
+
+
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+def test_legacy_rows_migration_guidance(operation):
+    request = _request(operation=operation)
+    request["dataset"]["shape"]["rows"] = 100
+    replacement = "train_rows" if operation == "fit" else "test_rows"
+    with pytest.raises(
+        SuiteError, match=f"replace it with dataset.shape.{replacement}"
+    ):
+        resolve_case(request, PROFILE)

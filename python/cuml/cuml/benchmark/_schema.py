@@ -29,11 +29,13 @@ class DtypeMapping(msgspec.Struct, forbid_unknown_fields=True):
 
 
 class ShapeManifest(msgspec.Struct, forbid_unknown_fields=True):
-    """Specify measured dimensions and training rows required for inference."""
+    """Specify training and held-out populations independently of the operation."""
 
-    rows: PositiveCount
     features: PositiveCount
     train_rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
+    test_rows: PositiveCount | None = None
+    # Recognized only to report an actionable migration error.
+    rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
 
 
 class DatasetManifest(msgspec.Struct, forbid_unknown_fields=True):

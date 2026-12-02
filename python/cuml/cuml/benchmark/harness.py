@@ -141,7 +141,11 @@ def _prepare_case(
     X, y = generate_data(case)
     is_fit = case.lifecycle == "fit"
     if is_fit:
-        measured = {"X": X, "y": y}
+        measured = (
+            {"X": X[: case.training_rows], "y": y[: case.training_rows]}
+            if case.test_rows
+            else {"X": X, "y": y}
+        )
     else:
         split = case.training_rows
         train = {"X": X[:split], "y": y[:split]}
