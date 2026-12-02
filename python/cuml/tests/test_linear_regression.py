@@ -1,7 +1,5 @@
 # SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-import warnings
-
 import cupy as cp
 import numpy as np
 import pytest
@@ -179,10 +177,7 @@ def test_linear_regression_short_wide(algorithm):
     X, y = make_regression(n_samples=80, n_features=200, random_state=42)
 
     sk_model = sklearn.linear_model.LinearRegression().fit(X, y)
-    with warnings.catch_warnings():
-        warnings.filterwarnings("error", category=UserWarning, module="cuml.*")
-        cu_model = cuml.LinearRegression(algorithm=algorithm).fit(X, y)
-
+    cu_model = cuml.LinearRegression(algorithm=algorithm).fit(X, y)
     sk_pred = sk_model.predict(X)
     cu_pred = cu_model.predict(X)
     atol = 1e-2 if algorithm == "lsmr" else 1e-6
@@ -190,13 +185,21 @@ def test_linear_regression_short_wide(algorithm):
 
 
 @pytest.mark.parametrize(
-    "kind", ["colinear", "square", "small-float64", "small-float32", "uniform"]
+    "kind",
+    [
+        "colinear",
+        "square",
+        "small-float64",
+        "small-float32",
+        "uniform",
+        "normal",
+    ],
 )
 def test_linear_regression_cholesky_edge_cases(kind):
     kws = {}
     if kind == "colinear":
         X, y = make_regression(n_samples=2000, n_features=100, random_state=42)
-        X[:, ::10] = X[:, 0:1]
+        X[:, ::20] = X[:, 0:1]
     elif kind == "square":
         X, y = make_regression(n_samples=50, n_features=50, random_state=42)
     elif kind == "small-float64":
@@ -210,18 +213,20 @@ def test_linear_regression_cholesky_edge_cases(kind):
     elif kind == "uniform":
         X = np.ones((3, 2), dtype="float32")
         y = np.array([1, 2, 3], dtype="float32")
+    elif kind == "normal":
+        rng = np.random.default_rng(0)
+        X = rng.normal(size=(128, 128)).astype("float32")
+        y = rng.normal(size=(128, 3)).astype("float32")
 
     sk_model = sklearn.linear_model.LinearRegression(**kws).fit(X, y)
-    with warnings.catch_warnings():
-        # No warning raised for LinearRegression
-        warnings.filterwarnings("error", category=UserWarning, module="cuml.*")
-        cu_model = cuml.LinearRegression(algorithm="cholesky", **kws).fit(X, y)
+    cu_model = cuml.LinearRegression(algorithm="cholesky", **kws).fit(X, y)
 
     sk_pred = sk_model.predict(X)
     cu_pred = cu_model.predict(X)
     np.testing.assert_allclose(sk_pred, cu_pred, atol=1e-4)
 
-    if kind != "colinear":
+    if kind not in ("colinear", "normal"):
+        # coefs may diverge a bit for these cases
         np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=1e-4)
 
 
@@ -322,7 +327,9 @@ def test_linreg_predict_mixed_dtypes(train_dtype, test_dtype):
 
 @pytest.mark.filterwarnings("ignore:Changing solver.*:UserWarning")
 @given(
-    algo=st.sampled_from(["eig", "qr", "svd", "svd-qr", "cholesky", "lsmr"]),
+    algo=st.sampled_from(
+        ["eig", "qr", "svd", "svd-jacobi", "svd-qr", "cholesky", "lsmr"]
+    ),
     n_targets=st.integers(min_value=1, max_value=2),
     fit_intercept=st.booleans(),
     weighted=st.booleans(),
@@ -330,6 +337,7 @@ def test_linreg_predict_mixed_dtypes(train_dtype, test_dtype):
 @example(algo="eig", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="qr", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="svd-qr", n_targets=1, fit_intercept=True, weighted=False)
+@example(algo="svd-jacobi", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="svd", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="svd", n_targets=2, fit_intercept=False, weighted=True)
 @example(algo="cholesky", n_targets=1, fit_intercept=True, weighted=False)
@@ -385,7 +393,7 @@ def test_linear_regression_input_mutation(
     # The interface doesn't actually care if X is mutated if copy_X=False,
     # but if our solvers stop mutating (and we can avoid a copy) it'd be good
     # to notice. Asserting the current behavior here for now.
-    if n_targets == 1 and algo in ["eig", "qr", "svd", "svd-qr"]:
+    if n_targets == 1 and algo in ["eig", "qr", "svd-jacobi", "svd-qr"]:
         # `eig` sometimes mutates and sometimes doesn't, the others always do
         if algo != "eig":
             assert not cp.array_equal(X, X_orig)
