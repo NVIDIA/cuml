@@ -2649,7 +2649,8 @@ def test_dask_dbscan_uses_local_input(monkeypatch):
     prepared = harness._prepare_case(
         _suite(case, provider="cuml.dask"), case, spec
     )
-    assert prepared.operation_args[0] is X
+    assert prepared.fit_args[0] is X
+    assert prepared.inference_args == ()
 
 
 @pytest.mark.parametrize("count", [0, 1])
@@ -3204,18 +3205,18 @@ def test_harness_converts_selected_host_partitions(monkeypatch, inference):
     for actual, (_, original) in zip(preparation_calls[0], calls, strict=True):
         np.testing.assert_array_equal(actual, original + 1)
     assert [role for role, _ in calls] == (
-        ["X", "X", "y"] if inference else ["X"]
+        ["X", "y", "X"] if inference else ["X"]
     )
-    measured_X = X[32:] if inference else X
-    np.testing.assert_array_equal(calls[0][1], measured_X)
-    np.testing.assert_array_equal(prepared.operation_args[0], measured_X + 11)
+    training_X = X[:32] if inference else X
+    np.testing.assert_array_equal(calls[0][1], training_X)
+    np.testing.assert_array_equal(prepared.fit_args[0], training_X + 11)
     if inference:
-        np.testing.assert_array_equal(calls[1][1], X[:32])
-        np.testing.assert_array_equal(calls[2][1], y[:32])
-        np.testing.assert_array_equal(prepared.fit_args[0], X[:32] + 11)
+        np.testing.assert_array_equal(calls[1][1], y[:32])
+        np.testing.assert_array_equal(calls[2][1], X[32:])
         np.testing.assert_array_equal(prepared.fit_args[1], y[:32] + 11)
+        np.testing.assert_array_equal(prepared.inference_args[0], X[32:] + 11)
     else:
-        assert prepared.fit_args is None
+        assert prepared.inference_args == ()
 
 
 @pytest.mark.parametrize("shape", [(64, 8), (64,)])

@@ -122,8 +122,8 @@ class _PreparedCase:
     """Store the estimator class and inputs prepared for a case."""
 
     estimator_class: type[Any]
-    operation_args: tuple[Any, ...]
-    fit_args: tuple[Any, ...] | None
+    fit_args: tuple[Any, ...]
+    inference_args: tuple[Any, ...]
 
 
 def _prepare_case(
@@ -140,7 +140,6 @@ def _prepare_case(
     # Generate and partition host data.
     partitions = partition_data(case, *generate_data(case))
     is_fit = case.lifecycle == "fit"
-    measured = partitions.train if is_fit else partitions.test
 
     # Convert only selected inputs, applying provider-specific requirements.
     x_representation = (
@@ -162,18 +161,21 @@ def _prepare_case(
             for name in selection
         )
 
-    operation_args = convert(measured, case.input_selection)
-    fit_args = (
-        () if is_fit else convert(partitions.train, case.fit_input_selection)
+    fit_selection = (
+        case.input_selection if is_fit else case.fit_input_selection
+    )
+    fit_args = convert(partitions.train, fit_selection)
+    inference_args = (
+        () if is_fit else convert(partitions.test, case.input_selection)
     )
 
     # Materialize both groups together, then restore their boundary.
-    prepared = backend.prepare_inputs(operation_args + fit_args, client)
-    boundary = len(operation_args)
+    prepared = backend.prepare_inputs(fit_args + inference_args, client)
+    fit_end = len(fit_args)
     return _PreparedCase(
         estimator_class=estimator_class,
-        operation_args=prepared[:boundary],
-        fit_args=None if is_fit else prepared[boundary:],
+        fit_args=prepared[:fit_end],
+        inference_args=prepared[fit_end:],
     )
 
 
@@ -211,7 +213,12 @@ def _run_observation(
     with backend.instrumentation(suite, role, repetition) as verification:
         backend.synchronize()
         start = time.perf_counter()
-        output = getattr(estimator, case.operation)(*prepared.operation_args)
+        args = (
+            prepared.fit_args
+            if case.lifecycle == "fit"
+            else prepared.inference_args
+        )
+        output = getattr(estimator, case.operation)(*args)
         backend.synchronize(output)
         elapsed = time.perf_counter() - start
     return {
