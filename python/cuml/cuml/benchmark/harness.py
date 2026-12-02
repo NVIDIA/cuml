@@ -22,7 +22,7 @@ from typing import Any, Callable
 from ._subprocess import SubprocessExited, SubprocessTimeout, run_in_subprocess
 from ._utils import _failure, _gpu_components, _jsonable, _now, atomic_write
 from .backends.base import Backend
-from .datasets import generate_data
+from .datasets import generate_data, partition_data
 from .providers.base import EstimatorSpec
 from .suite import ResolvedCase, Suite, SuiteError, Workload
 
@@ -138,18 +138,9 @@ def _prepare_case(
     estimator_class = backend.load_estimator(spec)
 
     # Generate and partition host data.
-    X, y = generate_data(case)
+    partitions = partition_data(case, *generate_data(case))
     is_fit = case.lifecycle == "fit"
-    if is_fit:
-        measured = (
-            {"X": X[: case.training_rows], "y": y[: case.training_rows]}
-            if case.test_rows
-            else {"X": X, "y": y}
-        )
-    else:
-        split = case.training_rows
-        train = {"X": X[:split], "y": y[:split]}
-        measured = {"X": X[split:], "y": y[split:]}
+    measured = partitions.train if is_fit else partitions.test
 
     # Convert only selected inputs, applying provider-specific requirements.
     x_representation = (
@@ -172,7 +163,9 @@ def _prepare_case(
         )
 
     operation_args = convert(measured, case.input_selection)
-    fit_args = () if is_fit else convert(train, case.fit_input_selection)
+    fit_args = (
+        () if is_fit else convert(partitions.train, case.fit_input_selection)
+    )
 
     # Materialize both groups together, then restore their boundary.
     prepared = backend.prepare_inputs(operation_args + fit_args, client)

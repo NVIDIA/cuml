@@ -39,7 +39,7 @@ from cuml.benchmark.backends import cuml as cuml_backend
 from cuml.benchmark.backends import get_backend
 from cuml.benchmark.backends.accel import ACCEL_EXTENSION
 from cuml.benchmark.backends.base import Backend, GPUBackend
-from cuml.benchmark.datasets import generate_data
+from cuml.benchmark.datasets import generate_data, partition_data
 from cuml.benchmark.providers import PROVIDERS, Provider, get_provider
 from cuml.benchmark.providers.base import EstimatorSpec
 from cuml.benchmark.schemas import benchmark_result_schema
@@ -3286,3 +3286,50 @@ def test_legacy_rows_migration_guidance(operation):
         SuiteError, match=f"replace it with dataset.shape.{replacement}"
     ):
         resolve_case(request, PROFILE)
+
+
+@pytest.mark.parametrize("kind", ["dense", "csr", "categorical"])
+@pytest.mark.parametrize(
+    "mode", ["training", "inference", "training-with-test"]
+)
+def test_host_partitions(kind, mode):
+    request = _request()
+    if mode == "inference":
+        request.update(operation="transform", fit_input_selection=["X"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
+        request["dataset"]["shape"]["train_rows"] = 128
+    if mode == "training-with-test":
+        request["dataset"]["shape"]["test_rows"] = 32
+    if kind == "csr":
+        request["dataset"]["format"] = "csr"
+    elif kind == "categorical":
+        request["dataset"]["generator"] = "categorical"
+    case = resolve_case(request, PROFILE)
+    X, y = generate_data(case)
+    partitions = partition_data(case, X, y)
+    assert partitions.train["X"].shape[0] == case.training_rows
+    if mode == "training":
+        assert partitions.test is None
+        assert partitions.train["X"] is X
+        assert partitions.train["y"] is y
+    else:
+        assert partitions.test["X"].shape[0] == case.test_rows
+
+    def assert_partition(actual, rows):
+        expected_X = X[rows]
+        assert type(actual["X"]) is type(X)
+        if kind == "categorical":
+            pd.testing.assert_frame_equal(actual["X"], expected_X)
+        else:
+            np.testing.assert_array_equal(
+                actual["X"].toarray() if kind == "csr" else actual["X"],
+                expected_X.toarray() if kind == "csr" else expected_X,
+            )
+        np.testing.assert_array_equal(actual["y"], y[rows])
+        assert np.shares_memory(actual["y"], y)
+
+    assert_partition(partitions.train, slice(None, case.training_rows))
+    if partitions.test is not None:
+        assert_partition(partitions.test, slice(case.training_rows, None))
