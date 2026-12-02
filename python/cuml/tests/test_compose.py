@@ -455,7 +455,84 @@ def test_column_transformer_nested_set_params(clf_dataset, with_mean):  # noqa: 
     assert_allclose(ft_X, sk_t_X)
 
 
-def test_column_transformer_set_params_invalid():
+@pytest.mark.parametrize("name", ["scaler", "new_scaler"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_column_transformer_set_params_collection(name, reverse):
+    outgoing = cuStandardScaler()
+    incoming = cuStandardScaler()
+    transformer = cuColumnTransformer([("scaler", outgoing, [0])])
+    params = {
+        "transformers": [(name, incoming, [0, 1])],
+        f"{name}__with_mean": False,
+        "remainder": "passthrough",
+    }
+    if reverse:
+        params = dict(reversed(list(params.items())))
+
+    assert transformer.set_params(**params) is transformer
+    assert transformer.transformers == [(name, incoming, [0, 1])]
+    assert transformer.get_params()[name] is incoming
+    assert incoming.with_mean is False
+    assert outgoing.with_mean is True
+    assert transformer.remainder == "passthrough"
+
+
+@pytest.mark.parametrize("replace_collection", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_column_transformer_set_params_named_replacement(
+    replace_collection, reverse
+):
+    outgoing = cuStandardScaler()
+    incoming = cuStandardScaler()
+    replacement = cuStandardScaler()
+    transformer = cuColumnTransformer([("scaler", outgoing, [0])])
+    params = {}
+    if replace_collection:
+        params["transformers"] = [("scaler", incoming, [0, 1])]
+    params.update(scaler=replacement, scaler__with_mean=False)
+    if reverse:
+        params = dict(reversed(list(params.items())))
+
+    assert transformer.set_params(**params) is transformer
+    columns = [0, 1] if replace_collection else [0]
+    assert transformer.transformers == [("scaler", replacement, columns)]
+    assert transformer.get_params()["scaler"] is replacement
+    assert replacement.with_mean is False
+    assert outgoing.with_mean is True
+    assert incoming.with_mean is True
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"scaler__not_a_real_param": 1},
+        {"unknown__with_mean": False},
+        {"not_a_real_param": 1},
+    ],
+)
+def test_column_transformer_set_params_invalid(params):
     transformer = cuColumnTransformer([("scaler", cuStandardScaler(), [0, 1])])
     with pytest.raises(ValueError):
-        transformer.set_params(scaler__not_a_real_param=1)
+        transformer.set_params(**params)
+
+
+def test_column_transformer_set_params_removed_prefix():
+    outgoing = cuStandardScaler()
+    transformer = cuColumnTransformer([("scaler", outgoing, [0])])
+    with pytest.raises(ValueError):
+        transformer.set_params(
+            transformers=[("new_scaler", cuStandardScaler(), [0, 1])],
+            scaler__with_mean=False,
+        )
+    assert outgoing.with_mean is True
+
+
+def test_column_transformer_set_params_top_level():
+    transformer = cuColumnTransformer([("scaler", cuStandardScaler(), [0, 1])])
+    assert (
+        transformer.set_params(remainder="passthrough", n_jobs=2)
+        is transformer
+    )
+    assert transformer.remainder == "passthrough"
+    assert transformer.n_jobs == 2
+    assert transformer.set_params() is transformer
