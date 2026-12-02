@@ -518,7 +518,8 @@ void _transform(const raft::handle_t& handle,
                                    graph_coo.rows(),
                                    graph_coo.cols(),
                                    params->n_neighbors,
-                                   to_process);
+                                   to_process,
+                                   false);
   RAFT_CUDA_TRY(cudaPeekAtLastError());
 
   rmm::device_uvector<nnz_t> row_ind(inputs.n, stream);
