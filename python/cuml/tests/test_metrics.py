@@ -406,6 +406,16 @@ def test_silhouette_score_batched_non_monotonic():
     assert array_equal(cuml_samples, sk_samples)
 
 
+@pytest.mark.parametrize(
+    "labels", [np.array([0, 0, 2**32, 2**32]), np.array([0.2, 0.2, 0.7, 0.7])]
+)
+def test_silhouette_samples_distinct_labels(labels):
+    X = np.array([[0.0], [1.0], [5.0], [7.0]])
+    cuml_samples = cu_silhouette_samples(X, labels)
+    sk_samples = sk_silhouette_samples(X, labels)
+    np.testing.assert_allclose(cp.asnumpy(cuml_samples), sk_samples)
+
+
 def score_homogeneity(ground_truth, predictions):
     a = cp.array(ground_truth, dtype=np.int32)
     b = cp.array(predictions, dtype=np.int32)
@@ -579,6 +589,63 @@ def test_cluster_metric_label_permutation_invariance(
     ref = sk_metric([0, 0, 0, 1, 1, 0, 1], [1, 0, 1, 0, 1, 1, 0])
     assert_almost_equal(cu_metric(y_true, y_pred), ref, decimal=4)
     assert_almost_equal(cu_metric(y_true, 1 - y_pred), ref, decimal=4)
+
+
+@pytest.mark.parametrize(
+    "labels_true, labels_pred",
+    [
+        # int64 labels that wrap around to the same int32 value
+        (np.array([0, 0, 2**32, 2**32]), np.array([0, 1, 0, 1])),
+        (np.array([0, 0, 2**32, 2**32]), np.array([0, 0, 1, 1])),
+        # different numbers of classes and clusters, in both orders
+        (np.array([0, 0, 2**32, 2**32, 2**33]), np.array([0, 0, 1, 1, 1])),
+        (np.array([0, 0, 1, 1, 1]), np.array([0, 0, 2**32, 2**32, 2**33])),
+        # float labels that truncate to the same integer
+        (np.array([0.2, 0.2, 0.7, 0.7]), np.array([0, 0, 1, 1])),
+        # int64 labels that would collide if promoted to float64 along with
+        # the float labels
+        (
+            np.array([2**53, 2**53, 2**53 + 1, 2**53 + 1]),
+            np.array([0.0, 0.0, 1.0, 1.0]),
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "cu_metric, sk_metric",
+    [
+        (cuml.metrics.homogeneity_score, sk_homogeneity_score),
+        (cuml.metrics.completeness_score, sk_completeness_score),
+        (cuml.metrics.mutual_info_score, sk_mutual_info_score),
+        (cuml.metrics.v_measure_score, sklearn_v_measure_score),
+        (
+            cuml.metrics.adjusted_mutual_info_score,
+            sk_adjusted_mutual_info_score,
+        ),
+        (cu_ars, sk_ars),
+    ],
+)
+def test_cluster_metric_distinct_labels(
+    cu_metric, sk_metric, labels_true, labels_pred
+):
+    score = cu_metric(cp.asarray(labels_true), cp.asarray(labels_pred))
+    ref = sk_metric(labels_true, labels_pred)
+    np.testing.assert_allclose(score, ref, atol=1e-8)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+@pytest.mark.parametrize(
+    "metric",
+    [
+        lambda labels: cuml.metrics.mutual_info_score(labels, labels),
+        lambda labels: cu_ars(labels, labels),
+        entropy,
+    ],
+    ids=["mutual_info_score", "adjusted_rand_score", "entropy"],
+)
+def test_cluster_metric_non_finite_labels(metric, value):
+    labels = np.array([0.0, 1.0, value])
+    with pytest.raises(ValueError, match="contains (NaN|infinity)"):
+        metric(labels)
 
 
 @pytest.mark.parametrize("cluster_size", [50_000, 65_536, 100_000])
@@ -1167,6 +1234,14 @@ def test_entropy():
     assert_almost_equal(entropy(cluster, base=2.0), 0.468995593)
     # base e
     assert_almost_equal(entropy(cluster), 0.32508297339144826)
+
+
+@pytest.mark.parametrize(
+    "clustering", [np.array([0, 0, 2**32, 2**32]), np.array([0.2, 0.2, 0.7])]
+)
+def test_entropy_distinct_labels(clustering):
+    _, counts = np.unique(clustering, return_counts=True)
+    assert_almost_equal(entropy(clustering), sp_entropy(counts))
 
 
 @pytest.mark.parametrize("n_samples", [50, stress_param(500000)])
