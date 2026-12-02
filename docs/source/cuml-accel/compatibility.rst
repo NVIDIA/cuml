@@ -193,6 +193,7 @@ To compare results between estimators, we recommend comparing scores like
 
    ``RandomForestClassifier`` will fall back to CPU in the following cases:
 
+   - If ``categorical_features`` is not ``None``.
    - If ``criterion`` is ``"log_loss"``.
    - If ``oob_score`` is a callable.
    - If ``warm_start=True``.
@@ -212,6 +213,7 @@ To compare results between estimators, we recommend comparing scores like
 
    ``RandomForestRegressor`` will fall back to CPU in the following cases:
 
+   - If ``categorical_features`` is not ``None``.
    - If ``criterion`` is ``"absolute_error"`` or ``"friedman_mse"``.
    - If ``oob_score`` is a callable.
    - If ``warm_start=True``.
