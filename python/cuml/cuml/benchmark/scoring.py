@@ -171,6 +171,8 @@ def score(
     """Run a registered scorer and validate that metric values are finite."""
     scorer = SCORERS[spec.name]
     metrics = scorer.callback(context, dict(spec.parameters))
+    if not metrics:
+        raise ValueError("scorer returned no metrics")
     for metric in metrics:
         if not math.isfinite(metric["value"]):
             raise ValueError("scorer returned a nonfinite metric")

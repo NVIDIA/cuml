@@ -3478,6 +3478,25 @@ def test_scoring_outside_timing_and_verification(monkeypatch, failure):
         assert result["outcome"]["status"] == "success"
 
 
+def test_empty_scoring_results_fail_case(monkeypatch):
+    original = scoring.SCORERS["r2"]
+    monkeypatch.setitem(
+        scoring.SCORERS,
+        "r2",
+        replace(original, callback=lambda context, parameters: []),
+    )
+    result = _benchmark(resolve_case(_scored_request(), PROFILE))
+    assert result["outcome"]["status"] == "failed"
+    assert result["outcome"]["last_phase"] == "scoring"
+    assert (
+        result["outcome"]["error"]["message"] == "scorer returned no metrics"
+    )
+    observation = result["observations"][-1]
+    assert observation["outcome"]["status"] == "failed"
+    assert observation["timings"]
+    assert observation["metrics"] == []
+
+
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
 def test_nonfinite_scoring_results_fail_case(monkeypatch, value):
     original = scoring.SCORERS["r2"]
