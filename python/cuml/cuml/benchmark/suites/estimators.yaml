@@ -2685,6 +2685,8 @@ cases:
     providers: [cuml, scikit-learn, cuml.dask]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
         train_rows: 18000000
         test_rows: 4096
@@ -2700,6 +2702,8 @@ cases:
     providers: [cuml, scikit-learn, cuml.dask]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
         train_rows: 5400000
         test_rows: 4096
@@ -2715,6 +2719,8 @@ cases:
     providers: [cuml, scikit-learn, cuml.dask]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
         train_rows: 1800000
         test_rows: 4096
@@ -2829,6 +2835,8 @@ cases:
     providers: [cuml]
     dataset:
       generator: matrix
+      parameters:
+        informative_labels: true
       shape:
         train_rows: 180000
         test_rows: 4096
@@ -2846,6 +2854,8 @@ cases:
     providers: [cuml]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
         train_rows: 180000
         test_rows: 4096
@@ -2869,6 +2879,7 @@ cases:
         features: 64
       parameters:
         n_categories: 16
+        informative_labels: true
       dtype:
         X: int32
         y: int64
