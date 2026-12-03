@@ -260,6 +260,7 @@ def _resolve_case(
     is_fit = request.operation in TRAINING_OPERATIONS
     dataset = request.dataset
     shape = dataset.shape
+    # TODO: remove after a brief migration period.
     if shape.rows is not schema.msgspec.UNSET:
         replacement = "train_rows" if is_fit else "test_rows"
         raise SuiteError(

@@ -35,6 +35,7 @@ class ShapeManifest(msgspec.Struct, forbid_unknown_fields=True):
     train_rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
     test_rows: PositiveCount | None = None
     # Recognized only to report an actionable migration error.
+    # TODO: remove after a brief migration period.
     rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
 
 
