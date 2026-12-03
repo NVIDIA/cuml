@@ -131,6 +131,8 @@ def resolve_dataset(
         }
     if input_format == "csr":
         parameters["density"] = 0.1
+    if dataset in {"matrix", "positive", "categorical"}:
+        parameters["informative_labels"] = False
     unknown = set(dataset_parameters) - set(parameters)
     if unknown:
         raise ValueError(
@@ -138,6 +140,17 @@ def resolve_dataset(
             f"{', '.join(sorted(unknown))}"
         )
     parameters.update(dataset_parameters)
+    if "informative_labels" in parameters:
+        informative = parameters["informative_labels"]
+        if not isinstance(informative, bool):
+            raise ValueError("informative_labels must be a boolean")
+        if not informative:
+            # Preserve the workload identity of existing datasets.
+            del parameters["informative_labels"]
+        elif dataset != "categorical" and features < 12:
+            raise ValueError(
+                "informative_labels requires at least 12 features"
+            )
     if dataset == "categorical":
         _integer(parameters["n_categories"], "n_categories", minimum=2)
     elif dataset == "blobs":
@@ -223,6 +236,14 @@ def generate_data(case: ResolvedCase) -> tuple[Any, Any]:
                 0, parameters["n_categories"], size=(rows, case.features)
             )
             y = rng.integers(0, 2, size=rows)
+        if parameters.get("informative_labels"):
+            if case.dataset == "categorical":
+                signal = X[:, 0] >= parameters["n_categories"] // 2
+            else:
+                groups = X[:, :12].reshape(rows, 3, 4)
+                signal = groups.sum(axis=2).argmax(axis=1)
+            # Keep independent random labels on 15% of rows.
+            y = np.where(rng.random(rows) < 0.15, y, signal)
     dtypes = case.dtypes
     X = np.asarray(X, dtype=dtypes["X"])
     y = np.asarray(y, dtype=dtypes["y"])
