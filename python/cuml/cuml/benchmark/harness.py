@@ -22,8 +22,8 @@ from typing import Any, Callable
 from ._subprocess import SubprocessExited, SubprocessTimeout, run_in_subprocess
 from ._utils import _failure, _gpu_components, _jsonable, _now, atomic_write
 from .backends.base import Backend
-from .datasets import generate_data, partition_data
-from .providers.base import EstimatorSpec
+from .datasets import DatasetPartitions, generate_data, partition_data
+from .providers.base import EstimatorSpec, Provider
 from .suite import ResolvedCase, Suite, SuiteError, Workload
 
 logger = logging.getLogger("cuml.benchmark")
@@ -126,6 +126,40 @@ class _PreparedCase:
     inference_args: tuple[Any, ...]
 
 
+def _prepare_selected_partitions(
+    provider: Provider,
+    case: ResolvedCase,
+    partitions: DatasetPartitions,
+    train_roles: tuple[str, ...],
+    test_roles: tuple[str, ...],
+    client: Any,
+) -> dict[tuple[str, str], Any]:
+    """Convert selected inputs and materialize them in one backend batch."""
+    if case.input_format == "csr":
+        x_representation = "csr"
+    elif case.dataset == "categorical":
+        x_representation = "dataframe"
+    else:
+        x_representation = "array"
+
+    converted = {}
+    for population, inputs, roles in (
+        ("train", partitions.train, train_roles),
+        ("test", partitions.test, test_roles),
+    ):
+        for role in roles:
+            converted[population, role] = provider.convert_data(
+                inputs[role],
+                estimator=case.estimator,
+                role=role,
+                representation=x_representation if role == "X" else "array",
+            )
+    prepared = provider.backend.prepare_inputs(
+        tuple(converted.values()), client
+    )
+    return dict(zip(converted, prepared, strict=True))
+
+
 def _prepare_case(
     suite: Suite,
     case: ResolvedCase,
@@ -134,48 +168,23 @@ def _prepare_case(
 ) -> _PreparedCase:
     """Partition host data, then convert and materialize only required inputs."""
     provider = suite.provider_spec
-    backend = provider.backend
-    estimator_class = backend.load_estimator(spec)
-
-    # Generate and partition host data.
+    estimator_class = provider.backend.load_estimator(spec)
     partitions = partition_data(case, *generate_data(case))
-    is_fit = case.lifecycle == "fit"
 
-    # Convert only selected inputs, applying provider-specific requirements.
-    x_representation = (
-        "csr"
-        if case.input_format == "csr"
-        else "dataframe"
-        if case.dataset == "categorical"
-        else "array"
+    if case.lifecycle == "inference":
+        train_roles = case.fit_input_selection
+        test_roles = case.input_selection
+    else:
+        train_roles = case.input_selection
+        test_roles = ()
+
+    prepared = _prepare_selected_partitions(
+        provider, case, partitions, train_roles, test_roles, client
     )
-
-    def convert(inputs, selection):
-        return tuple(
-            provider.convert_data(
-                inputs[name],
-                estimator=case.estimator,
-                role=name,
-                representation=x_representation if name == "X" else "array",
-            )
-            for name in selection
-        )
-
-    fit_selection = (
-        case.input_selection if is_fit else case.fit_input_selection
-    )
-    fit_args = convert(partitions.train, fit_selection)
-    inference_args = (
-        () if is_fit else convert(partitions.test, case.input_selection)
-    )
-
-    # Materialize both groups together, then restore their boundary.
-    prepared = backend.prepare_inputs(fit_args + inference_args, client)
-    fit_end = len(fit_args)
     return _PreparedCase(
         estimator_class=estimator_class,
-        fit_args=prepared[:fit_end],
-        inference_args=prepared[fit_end:],
+        fit_args=tuple(prepared["train", role] for role in train_roles),
+        inference_args=tuple(prepared["test", role] for role in test_roles),
     )
 
 
