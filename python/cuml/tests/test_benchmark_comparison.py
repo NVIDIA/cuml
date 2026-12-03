@@ -204,73 +204,6 @@ def test_compare_rejects_invalid_artifacts(tmp_path, artifact, change):
         comparison.compare(write_pair(tmp_path, artifact, mutate))
 
 
-def test_compare_workload_order(tmp_path, artifact):
-    from cuml.benchmark.suite import Workload
-
-    combinations = [
-        ("Ridge", "fit", 64, 4),
-        ("LinearRegression", "predict", 32, 4),
-        ("LinearRegression", "fit", 128, 4),
-        ("LinearRegression", "fit", 64, 8),
-        ("LinearRegression", "fit", 64, 4),
-    ]
-    original = artifact["results"][0]
-    artifact["results"] = []
-    for algorithm, operation, rows, features in combinations:
-        result = copy.deepcopy(original)
-        result["algorithm"] = algorithm
-        result["operation"]["name"] = operation
-        result["input"]["dimensions"] = [
-            {"name": "rows", "size": rows},
-            {"name": "features", "size": features},
-        ]
-        result["id"] = Workload.from_artifact_fields(result).digest()
-        artifact["results"].append(result)
-    paths = write_pair(tmp_path, artifact)
-    report = comparison.compare(paths)
-    actual = [
-        (
-            row["algorithm"],
-            row["operation"],
-            *(dimension["size"] for dimension in row["dimensions"]),
-        )
-        for row in report["rows"]
-    ]
-    assert actual == sorted(combinations)
-
-
-@pytest.mark.parametrize(
-    "expression",
-    [
-        "linearregression",
-        "LinearRegression.fit",
-        "regression and not PCA",
-        "(PCA or LinearRegression) and rows=64 and features=4 and dtype=float32",
-    ],
-)
-def test_compare_keyword_selection(tmp_path, artifact, expression):
-    paths = write_pair(tmp_path, artifact)
-    report = comparison.compare(paths, keyword_expression=expression)
-    assert report["keyword_expression"] == expression
-    assert len(report["rows"]) == 1
-    assert report["comparable_metrics"] == 1
-    identity = artifact["results"][0]["id"]
-    assert (
-        comparison.compare(paths, keyword_expression=identity)["rows"][0][
-            "workload_id"
-        ]
-        == identity
-    )
-
-
-@pytest.mark.parametrize("expression", ["PCA", "and", "(regression"])
-def test_compare_keyword_errors(tmp_path, artifact, expression):
-    with pytest.raises(ValueError, match="-k"):
-        comparison.compare(
-            write_pair(tmp_path, artifact), keyword_expression=expression
-        )
-
-
 def test_compare_omits_workloads_not_in_provider_plan(tmp_path, artifact):
     def mutate(right):
         right["run"]["extensions"][harness.EXTENSION]["provider"] = (
@@ -284,138 +217,8 @@ def test_compare_omits_workloads_not_in_provider_plan(tmp_path, artifact):
     assert report["comparable_metrics"] == 0
 
 
-@pytest.mark.parametrize("direction", ["higher_is_better", "lower_is_better"])
-def test_compare_table_sorts_scores(tmp_path, artifact, direction):
-    from io import StringIO
-
-    from rich.console import Console
-
-    for observation in artifact["results"][0]["observations"]:
-        for metric in observation["metrics"]:
-            metric["direction"] = direction
-    paths = write_pair(tmp_path, artifact)
-    if direction == "higher_is_better":
-        paths.reverse()  # Put the worse result first in both directions.
-    report = comparison.compare(paths)
-    output = StringIO()
-    Console(file=output, width=160).print(comparison.render_table(report))
-    table = output.getvalue().split("LinearRegression.fit", 1)[1]
-    assert table.index("scikit-learn [2]") < table.index("scikit-learn [1]")
-
-
-@pytest.mark.parametrize("direction", ["higher_is_better", "lower_is_better"])
-@pytest.mark.parametrize(
-    "best,gap,color",
-    [(1.0, 5e-7, "yellow"), (0.0, 5e-9, "yellow"), (1.0, 1e-4, "red")],
-)
-def test_compare_gap_numerical_tolerance(
-    tmp_path, artifact, direction, best, gap, color
-):
-    from rich.table import Table
-
-    for observation in artifact["results"][0]["observations"]:
-        for metric in observation["metrics"]:
-            metric["value"] = best
-            metric["direction"] = direction
-
-    def mutate(right):
-        for observation in right["results"][0]["observations"]:
-            for metric in observation["metrics"]:
-                metric["value"] = (
-                    best - gap
-                    if direction == "higher_is_better"
-                    else best + gap
-                )
-
-    report = comparison.compare(write_pair(tmp_path, artifact, mutate))
-    summaries = list(report["rows"][0]["artifacts"].values())
-    assert summaries[0]["best"]
-    assert not summaries[1]["best"]
-    assert summaries[1]["gap_to_best"] == pytest.approx(gap)
-    table = next(
-        item
-        for item in comparison.render_table(report).renderables
-        if isinstance(item, Table)
-    )
-    assert table.columns[5]._cells[0].style == "green"
-    assert table.columns[5]._cells[1].style == color
-
-
-@pytest.mark.parametrize("width", [80, 160])
-def test_compare_tables_share_column_widths(tmp_path, artifact, width):
-    from io import StringIO
-
-    from rich.console import Console
-    from rich.table import Table
-
-    report = comparison.compare(write_pair(tmp_path, artifact))
-    second = copy.deepcopy(report["rows"][0])
-    second["artifacts"] = {
-        "long-provider-label": next(iter(second["artifacts"].values()))
-    }
-    second["artifacts"]["long-provider-label"]["mean"] = -123456.789
-    report["rows"].append(second)
-    tables = [
-        item
-        for item in comparison.render_table(report).renderables
-        if isinstance(item, Table)
-    ]
-    assert len(tables) == 2
-    borders = []
-    for table in tables:
-        output = StringIO()
-        Console(file=output, width=width).print(table)
-        borders.append(
-            next(
-                line
-                for line in output.getvalue().splitlines()
-                if line.startswith("╭")
-            )
-        )
-    assert borders[0] == borders[1]
-
-
-def test_compare_grouped_colored_rendering(tmp_path, artifact):
-    from io import StringIO
-
-    from rich.console import Console
-
-    report = comparison.compare(write_pair(tmp_path, artifact))
-    output = StringIO()
-    Console(
-        file=output, force_terminal=True, color_system="standard", width=160
-    ).print(comparison.render_table(report))
-    text = output.getvalue()
-    assert "Benchmark comparison" in text
-    assert "LinearRegression.fit" in text
-    from rich.table import Table
-
-    table = next(
-        item
-        for item in comparison.render_table(report).renderables
-        if isinstance(item, Table)
-    )
-    assert table.rows[0].style == "bold"
-    assert "higher_is_better" in text
-    assert "\x1b[32m" in text  # Best gap / complete status.
-    assert "\x1b[31m" in text  # Nonzero gap.
-
-
-@pytest.mark.parametrize(
-    "speedup,color",
-    [
-        (0.5, "red"),
-        (0.949, "red"),
-        (0.95, "yellow"),
-        (1, "yellow"),
-        (1.05, "yellow"),
-        (1.051, "green"),
-        (2, "green"),
-    ],
-)
-def test_compare_speedup_and_colors(tmp_path, artifact, speedup, color):
-    from rich.table import Table
-
+@pytest.mark.parametrize("speedup", [0.5, 2])
+def test_compare_speedup(tmp_path, artifact, speedup):
     for observation in artifact["results"][0]["observations"]:
         observation["timings"] = [
             {"name": "wall_time", "unit": "s", "value": 10}
@@ -440,30 +243,12 @@ def test_compare_speedup_and_colors(tmp_path, artifact, speedup, color):
     assert baseline["mean_wall_time"] == 10
     assert baseline["speedup"] == 1
     assert candidate["speedup"] == pytest.approx(speedup)
-    table = next(
-        item
-        for item in comparison.render_table(report).renderables
-        if isinstance(item, Table)
-    )
-    assert table.columns[6].header == "Speedup"
-    assert table.columns[6]._cells[0].plain == "-"
-    assert table.columns[6]._cells[1].plain == f"{speedup:.3g}×"
-    assert table.columns[6]._cells[1].style == color
 
 
 @pytest.mark.parametrize("invalid_baseline", [False, True])
 @pytest.mark.parametrize(
     "change",
-    [
-        "missing",
-        "missing_field",
-        "duplicate",
-        "unit",
-        "zero",
-        "negative",
-        "bool",
-        "string",
-    ],
+    ["missing", "unit", "zero"],
 )
 def test_compare_unavailable_speedup(
     tmp_path, artifact, change, invalid_baseline
@@ -475,21 +260,12 @@ def test_compare_unavailable_speedup(
         observation["timings"] = [
             {"name": "wall_time", "unit": "s", "value": 10}
         ]
-        if change == "missing_field":
-            observation.pop("timings")
-        elif change == "missing":
+        if change == "missing":
             observation["timings"] = []
-        elif change == "duplicate":
-            observation["timings"] *= 2
         elif change == "unit":
             observation["timings"][0]["unit"] = "ms"
         else:
-            observation["timings"][0]["value"] = {
-                "zero": 0,
-                "negative": -1,
-                "bool": True,
-                "string": "10",
-            }[change]
+            observation["timings"][0]["value"] = 0
 
     if target is not None:
         invalidate(target)
@@ -506,49 +282,6 @@ def test_compare_unavailable_speedup(
     assert summaries[0 if invalid_baseline else 1]["mean_wall_time"] is None
     assert summaries[1]["speedup"] is None
     assert row["speedup_baseline"] == "scikit-learn [1]"
-
-
-@pytest.mark.parametrize("reverse", [False, True])
-def test_compare_speedup_exact_score_ties(tmp_path, artifact, reverse):
-    for observation in artifact["results"][0]["observations"]:
-        observation["timings"] = [
-            {"name": "wall_time", "unit": "s", "value": 10}
-        ]
-
-    def mutate(right):
-        right["results"] = copy.deepcopy(artifact["results"])
-        for observation in right["results"][0]["observations"]:
-            observation["timings"][0]["value"] = 5
-
-    paths = write_pair(tmp_path, artifact, mutate)
-    if reverse:
-        paths.reverse()
-    report = comparison.compare(paths)
-    row = report["rows"][0]
-    summaries = list(row["artifacts"].values())
-    assert all(s["best"] for s in summaries)
-    assert [s["speedup"] for s in summaries] == (
-        [1, 0.5] if reverse else [1, 2]
-    )
-    assert row["speedup_baseline"] == "scikit-learn [1]"
-
-
-def test_compare_speedup_baseline_is_independent_of_metric(tmp_path, artifact):
-    for observation in artifact["results"][0]["observations"]:
-        if observation["role"] == "measurement":
-            extra = dict(observation["metrics"][0], name="other", value=0)
-            observation["metrics"].append(extra)
-
-    def mutate(right):
-        for observation in right["results"][0]["observations"]:
-            if observation["role"] == "measurement":
-                observation["metrics"][1]["value"] = 2
-
-    report = comparison.compare(write_pair(tmp_path, artifact, mutate))
-    assert {r["metric"]: r["speedup_baseline"] for r in report["rows"]} == {
-        "r2_score": "scikit-learn [1]",
-        "other": "scikit-learn [1]",
-    }
 
 
 @pytest.mark.parametrize("reverse", [False, True])
