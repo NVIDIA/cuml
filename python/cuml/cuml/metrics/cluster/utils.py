@@ -33,7 +33,12 @@ def check_labels(labels, **kwargs):
     become int64 rather than float64 and stay exact beyond 2**53.
     """
     if isinstance(labels, (list, tuple)):
-        labels = cp.asarray(labels)
+        try:
+            labels = cp.asarray(labels)
+        except ValueError:
+            # CuPy can't hold the inferred dtype, e.g. for numeric strings.
+            # Leave the conversion to float64 to check_array.
+            pass
     return check_array(
         labels, ensure_2d=False, order="C", dtype=LABEL_DTYPES, **kwargs
     )

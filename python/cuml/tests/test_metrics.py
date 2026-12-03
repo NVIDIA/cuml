@@ -655,8 +655,9 @@ def test_cluster_metric_non_finite_labels(metric, value):
         lambda x: np.array(x, dtype=object),
         lambda x: pd.Series(x, dtype=object),
         lambda x: list(cp.asarray(x)),
+        lambda x: [str(v) for v in x],
     ],
-    ids=["list", "object-array", "object-series", "cupy-list"],
+    ids=["list", "object-array", "object-series", "cupy-list", "str-list"],
 )
 def test_cluster_metric_label_containers(convert):
     labels_true = [0, 0, 1, 1, 2]
