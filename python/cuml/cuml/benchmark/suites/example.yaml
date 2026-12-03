@@ -110,9 +110,9 @@ cases:
     dataset:
       generator: classification
       shape:
+        train_rows: 128
         test_rows: 128
         features: 8
-        train_rows: 128
       parameters:
         n_classes: 2
         n_informative: 5
@@ -131,9 +131,9 @@ cases:
     dataset:
       generator: classification
       shape:
+        train_rows: 128
         test_rows: 128
         features: 8
-        train_rows: 128
       parameters:
         n_classes: 2
         n_informative: 5

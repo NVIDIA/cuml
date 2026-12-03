@@ -469,8 +469,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        test_rows: 80000
         train_rows: 720000
+        test_rows: 80000
         features: 16
       parameters:
         centers: 3
@@ -486,8 +486,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        test_rows: 80000
         train_rows: 720000
+        test_rows: 80000
         features: 16
       parameters:
         centers: 3
@@ -505,8 +505,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        test_rows: 50000
         train_rows: 450000
+        test_rows: 50000
         features: 128
       parameters:
         centers: 3
@@ -522,8 +522,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        test_rows: 50000
         train_rows: 450000
+        test_rows: 50000
         features: 128
       parameters:
         centers: 3
@@ -541,8 +541,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        test_rows: 16000
         train_rows: 144000
+        test_rows: 16000
         features: 512
       parameters:
         centers: 3
@@ -558,8 +558,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        test_rows: 16000
         train_rows: 144000
+        test_rows: 16000
         features: 512
       parameters:
         centers: 3
@@ -1528,8 +1528,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        test_rows: 50000
         train_rows: 450000
+        test_rows: 50000
         features: 16
       parameters:
         n_classes: 2
@@ -1550,8 +1550,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        test_rows: 25000
         train_rows: 225000
+        test_rows: 25000
         features: 128
       parameters:
         n_classes: 2
@@ -1572,8 +1572,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        test_rows: 10000
         train_rows: 90000
+        test_rows: 10000
         features: 512
       parameters:
         n_classes: 2
@@ -1594,8 +1594,8 @@ cases:
     dataset:
       generator: regression
       shape:
-        test_rows: 50000
         train_rows: 450000
+        test_rows: 50000
         features: 16
     operation: predict
     input_selection: [X]
@@ -1608,8 +1608,8 @@ cases:
     dataset:
       generator: regression
       shape:
-        test_rows: 25000
         train_rows: 225000
+        test_rows: 25000
         features: 128
     operation: predict
     input_selection: [X]
@@ -1622,8 +1622,8 @@ cases:
     dataset:
       generator: regression
       shape:
-        test_rows: 10000
         train_rows: 90000
+        test_rows: 10000
         features: 512
     operation: predict
     input_selection: [X]
