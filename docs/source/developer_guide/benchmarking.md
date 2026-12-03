@@ -178,9 +178,10 @@ compatibility, and workload IDs before execution.
 ### Training and test populations
 
 Specify `dataset.shape.train_rows` for training and optional `test_rows` for
-held-out data. Inference requires both populations. The generator creates their
-sum and uses the first rows for training, with the remaining rows reserved for
-testing. Both counts are profile-scaled and clamped to at least 32 rows.
+held-out data. Inference and scored fitting require both populations. The
+generator creates their sum and uses the first rows for training, with the
+remaining rows reserved for testing. Both counts are profile-scaled and clamped
+to at least 32 rows.
 Fitting uses training rows inside timing; inference fits outside timing and
 measures the test population. A fitting case with test rows still trains only
 on the training population. Changing either count can change the generated
@@ -227,6 +228,31 @@ Each results file contains:
 Each provider saves its results file after every case, including failures.
 The results JSON Schema is packaged at
 `cuml/benchmark/schemas/benchmark-result.schema.json`.
+
+## Optional quality scoring
+
+Add a registered scorer to a case; omit `scoring` to collect timings only:
+
+```yaml
+scoring:
+  name: r2
+  parameters: {force_finite: false}  # Optional scorer arguments.
+```
+
+Set population sizes in the dataset, independently of the scorer:
+
+```yaml
+dataset:
+  generator: regression
+  shape: {train_rows: 10000, test_rows: 1024, features: 8}
+```
+
+Scoring requires `test_rows`; see
+[Training and test populations](#training-and-test-populations).
+Fitting workloads evaluate the fitted model on those held-out inputs. Prediction
+workloads reuse the measured predictions, without another prediction call.
+Scoring runs outside timing and records quality metrics alongside each
+measurement. Failing to obtain a requested score fails the case.
 
 ## Resume a run
 
