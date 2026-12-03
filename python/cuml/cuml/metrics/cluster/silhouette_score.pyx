@@ -7,7 +7,7 @@ import numpy as np
 
 from cuml.internals import get_handle
 from cuml.internals.validation import check_array, check_consistent_length
-from cuml.metrics.cluster.utils import LABEL_DTYPES, encode_labels
+from cuml.metrics.cluster.utils import check_labels, encode_labels
 from cuml.metrics.pairwise_distances import _determine_metric
 
 from libc.stdint cimport uintptr_t
@@ -81,13 +81,7 @@ def _silhouette_coeff(X, labels, metric='euclidean', sil_scores=None, chunksize=
     cdef int n_cols = data.shape[1]
     dtype = data.dtype
 
-    labels = check_array(
-        labels,
-        ensure_2d=False,
-        order='C',
-        dtype=LABEL_DTYPES,
-        input_name='labels',
-    )
+    labels = check_labels(labels, input_name='labels')
     if labels.ndim != 1:
         raise ValueError(
             f"labels must be a 1D array, got shape {labels.shape}"

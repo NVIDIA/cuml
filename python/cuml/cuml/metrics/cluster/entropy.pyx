@@ -5,8 +5,7 @@
 import math
 
 from cuml.internals import get_handle
-from cuml.internals.validation import check_array
-from cuml.metrics.cluster.utils import LABEL_DTYPES, encode_labels
+from cuml.metrics.cluster.utils import check_labels, encode_labels
 
 from libc.stdint cimport uintptr_t
 from pylibraft.common.handle cimport handle_t
@@ -42,13 +41,7 @@ def cython_entropy(clustering, base=None) -> float:
     handle = get_handle()
     cdef handle_t *handle_ = <handle_t*> <size_t> handle.getHandle()
 
-    clustering = check_array(
-        clustering,
-        ensure_2d=False,
-        order='C',
-        dtype=LABEL_DTYPES,
-        input_name='clustering',
-    )
+    clustering = check_labels(clustering, input_name='clustering')
     if clustering.ndim == 2 and clustering.shape[1] != 1:
         raise ValueError(
             "clustering must have shape (n_samples,) or (n_samples, 1), got "

@@ -8,8 +8,8 @@ import numpy as np
 from cuml.internals.validation import check_array, check_consistent_length
 
 # Label dtypes that are kept as they are. check_array converts other inputs,
-# such as lists and object arrays, to the first one. float64 holds float labels
-# exactly, and integer labels exactly up to 2**53.
+# such as object arrays, to the first one. float64 holds float labels exactly,
+# and integer labels exactly up to 2**53.
 LABEL_DTYPES = (
     np.float64,
     np.float32,
@@ -24,6 +24,19 @@ LABEL_DTYPES = (
     np.uint8,
     np.bool_,
 )
+
+
+def check_labels(labels, **kwargs):
+    """Validate labels with ``check_array``, keeping any dtype in LABEL_DTYPES.
+
+    Lists and tuples go through ``cp.asarray`` first, so that integer labels
+    become int64 rather than float64 and stay exact beyond 2**53.
+    """
+    if isinstance(labels, (list, tuple)):
+        labels = cp.asarray(labels)
+    return check_array(
+        labels, ensure_2d=False, order="C", dtype=LABEL_DTYPES, **kwargs
+    )
 
 
 def encode_labels(labels):
@@ -51,21 +64,11 @@ def prepare_cluster_metric_inputs(labels_true, labels_pred):
     ``[0, n_classes - 1]`` and ``[0, n_clusters - 1]``, and
     ``[lower_class_range, upper_class_range]`` covers both.
     """
-    y_true = check_array(
-        labels_true,
-        ensure_2d=False,
-        ensure_min_samples=0,
-        order="C",
-        dtype=LABEL_DTYPES,
-        input_name="labels_true",
+    y_true = check_labels(
+        labels_true, ensure_min_samples=0, input_name="labels_true"
     )
-    y_pred = check_array(
-        labels_pred,
-        ensure_2d=False,
-        ensure_min_samples=0,
-        order="C",
-        dtype=LABEL_DTYPES,
-        input_name="labels_pred",
+    y_pred = check_labels(
+        labels_pred, ensure_min_samples=0, input_name="labels_pred"
     )
     if y_true.ndim != 1 or y_pred.ndim != 1:
         raise ValueError(
