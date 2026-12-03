@@ -369,7 +369,7 @@ def _benchmark_case(
                 if role == "measurement" and case.scoring is not None:
                     set_phase("scoring")
                     try:
-                        observation["metrics"] = score(
+                        metrics = score(
                             case.scoring,
                             ScoringContext(
                                 estimator=estimator,
@@ -380,6 +380,7 @@ def _benchmark_case(
                             ),
                         )
                         backend.synchronize()
+                        observation["metrics"] = metrics
                     except Exception as exc:
                         error = _failure(exc, "scoring")
                         observation["outcome"] = error

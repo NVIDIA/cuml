@@ -3430,7 +3430,7 @@ def test_invalid_scoring_configuration(change, match):
         resolve_case({**_scored_request(), "scoring": change}, PROFILE)
 
 
-@pytest.mark.parametrize("failure", [False, True])
+@pytest.mark.parametrize("failure", [None, "callback", "synchronization"])
 def test_scoring_outside_timing_and_verification(monkeypatch, failure):
     case = resolve_case(_scored_request(), PROFILE)
     backend = get_provider("scikit-learn").backend
@@ -3451,10 +3451,15 @@ def test_scoring_outside_timing_and_verification(monkeypatch, failure):
     def score(context, parameters):
         assert events[-3:] == ["clock", "clock", "exit"]
         events.append("score")
-        if failure:
+        if failure == "callback":
             raise RuntimeError("evaluation failed")
         return original.callback(context, parameters)
 
+    def synchronize(value=None):
+        if failure == "synchronization" and events[-1] == "score":
+            raise RuntimeError("scoring synchronization failed")
+
+    monkeypatch.setattr(backend, "synchronize", synchronize)
     monkeypatch.setattr(backend, "instrumentation", instrumentation)
     monkeypatch.setattr(harness.time, "perf_counter", clock)
     monkeypatch.setitem(
@@ -3464,6 +3469,11 @@ def test_scoring_outside_timing_and_verification(monkeypatch, failure):
     assert events.count("score") == (1 if failure else 2)
     if failure:
         assert result["outcome"]["last_phase"] == "scoring"
+        assert result["outcome"]["error"]["message"] == (
+            "evaluation failed"
+            if failure == "callback"
+            else "scoring synchronization failed"
+        )
         assert len(result["observations"]) == 2
         observation = result["observations"][-1]
         assert observation["outcome"]["status"] == "failed"
@@ -3476,6 +3486,9 @@ def test_scoring_outside_timing_and_verification(monkeypatch, failure):
         )
     else:
         assert result["outcome"]["status"] == "success"
+        for observation in result["observations"]:
+            if observation["role"] == "measurement":
+                assert observation["metrics"]
 
 
 def test_empty_scoring_results_fail_case(monkeypatch):
