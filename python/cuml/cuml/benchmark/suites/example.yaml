@@ -17,7 +17,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 128
+        train_rows: 128
         features: 8
       parameters:
         centers: 8
@@ -32,7 +32,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 128
+        train_rows: 128
         features: 8
       parameters:
         n_classes: 3
@@ -48,7 +48,7 @@ cases:
     dataset:
       generator: matrix
       shape:
-        rows: 128
+        train_rows: 128
         features: 8
       dtype: float32
     operation: fit
@@ -60,7 +60,7 @@ cases:
     dataset:
       generator: matrix
       shape:
-        rows: 128
+        train_rows: 128
         features: 8
       dtype: float64
     operation: fit
@@ -72,7 +72,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 128
+        train_rows: 128
         features: 8
       parameters:
         n_classes: 2
@@ -91,7 +91,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 128
+        train_rows: 128
         features: 8
       parameters:
         n_classes: 2
@@ -110,9 +110,9 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 128
-        features: 8
         train_rows: 128
+        test_rows: 128
+        features: 8
       parameters:
         n_classes: 2
         n_informative: 5
@@ -131,9 +131,9 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 128
-        features: 8
         train_rows: 128
+        test_rows: 128
+        features: 8
       parameters:
         n_classes: 2
         n_informative: 5

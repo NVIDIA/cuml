@@ -151,6 +151,7 @@ class ResolvedCase:
     operation: str
     generated_rows: int
     training_rows: int
+    test_rows: int
     measured_rows: int
     features: int
     parameters: dict[str, Any]
@@ -186,6 +187,12 @@ class ResolvedCase:
                 inference_rows=self.measured_rows,
                 partition="disjoint-contiguous-v1",
                 fit_input_selection=list(self.fit_input_selection),
+            )
+        elif self.test_rows:
+            dataset_parameters.update(
+                train_rows=self.training_rows,
+                test_rows=self.test_rows,
+                partition="disjoint-contiguous-v1",
             )
         return Workload(
             algorithm=self.estimator,
@@ -253,8 +260,15 @@ def _resolve_case(
     is_fit = request.operation in TRAINING_OPERATIONS
     dataset = request.dataset
     shape = dataset.shape
-    if is_fit and shape.train_rows is not schema.msgspec.UNSET:
-        raise SuiteError("train_rows is only valid for inference operations")
+    # TODO: remove after a brief migration period.
+    if shape.rows is not schema.msgspec.UNSET:
+        replacement = "train_rows" if is_fit else "test_rows"
+        raise SuiteError(
+            "dataset.shape.rows is no longer supported; "
+            f"replace it with dataset.shape.{replacement} for this operation. "
+            "Specify train_rows for fitting data and test_rows for held-out "
+            "inference or evaluation data."
+        )
     if is_fit and request.fit_input_selection is not None:
         raise SuiteError(
             "fit_input_selection is only valid for inference operations"
@@ -270,16 +284,19 @@ def _resolve_case(
         if value not in [["X"], ["y"], ["X", "y"]]:
             raise SuiteError(f"{name} must be X, y, or X followed by y")
 
-    if not is_fit and shape.train_rows is schema.msgspec.UNSET:
-        raise SuiteError("train_rows is required for inference operations")
-
-    rows = max(32, round(shape.rows * profile.size_scale))
-    if is_fit:
-        training_rows = measured_rows = generated_rows = rows
-    else:
-        training_rows = max(1, round(shape.train_rows * profile.size_scale))
-        measured_rows = rows
-        generated_rows = training_rows + measured_rows
+    train_count, test_count = shape.train_rows, shape.test_rows
+    if train_count is schema.msgspec.UNSET:
+        raise SuiteError("train_rows is required")
+    if test_count is None and not is_fit:
+        raise SuiteError("test_rows is required for inference")
+    training_rows = max(32, round(train_count * profile.size_scale))
+    test_rows = (
+        max(32, round(test_count * profile.size_scale))
+        if test_count is not None
+        else 0
+    )
+    measured_rows = training_rows if is_fit else test_rows
+    generated_rows = training_rows + test_rows
     dtype = dataset.dtype
     if isinstance(dtype, schema.DtypeMapping):
         dtype = {"X": dtype.X, "y": dtype.y}
@@ -300,6 +317,7 @@ def _resolve_case(
         operation=request.operation,
         generated_rows=generated_rows,
         training_rows=training_rows,
+        test_rows=test_rows,
         measured_rows=measured_rows,
         features=shape.features,
         parameters=copy.deepcopy(request.parameters),
