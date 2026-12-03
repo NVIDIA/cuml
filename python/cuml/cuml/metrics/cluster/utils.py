@@ -3,8 +3,27 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 import cupy as cp
+import numpy as np
 
 from cuml.internals.validation import check_array, check_consistent_length
+
+# Label dtypes that are kept as they are. check_array converts other inputs,
+# such as lists and object arrays, to the first one. float64 holds float labels
+# exactly, and integer labels exactly up to 2**53.
+LABEL_DTYPES = (
+    np.float64,
+    np.float32,
+    np.float16,
+    np.int64,
+    np.int32,
+    np.int16,
+    np.int8,
+    np.uint64,
+    np.uint32,
+    np.uint16,
+    np.uint8,
+    np.bool_,
+)
 
 
 def encode_labels(labels):
@@ -37,6 +56,7 @@ def prepare_cluster_metric_inputs(labels_true, labels_pred):
         ensure_2d=False,
         ensure_min_samples=0,
         order="C",
+        dtype=LABEL_DTYPES,
         input_name="labels_true",
     )
     y_pred = check_array(
@@ -44,6 +64,7 @@ def prepare_cluster_metric_inputs(labels_true, labels_pred):
         ensure_2d=False,
         ensure_min_samples=0,
         order="C",
+        dtype=LABEL_DTYPES,
         input_name="labels_pred",
     )
     if y_true.ndim != 1 or y_pred.ndim != 1:

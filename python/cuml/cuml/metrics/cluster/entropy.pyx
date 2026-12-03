@@ -6,7 +6,7 @@ import math
 
 from cuml.internals import get_handle
 from cuml.internals.validation import check_array
-from cuml.metrics.cluster.utils import encode_labels
+from cuml.metrics.cluster.utils import LABEL_DTYPES, encode_labels
 
 from libc.stdint cimport uintptr_t
 from pylibraft.common.handle cimport handle_t
@@ -46,6 +46,7 @@ def cython_entropy(clustering, base=None) -> float:
         clustering,
         ensure_2d=False,
         order='C',
+        dtype=LABEL_DTYPES,
         input_name='clustering',
     )
     if clustering.ndim == 2 and clustering.shape[1] != 1:

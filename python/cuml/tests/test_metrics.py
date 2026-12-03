@@ -648,6 +648,23 @@ def test_cluster_metric_non_finite_labels(metric, value):
         metric(labels)
 
 
+@pytest.mark.parametrize(
+    "convert",
+    [
+        list,
+        lambda x: np.array(x, dtype=object),
+        lambda x: pd.Series(x, dtype=object),
+    ],
+    ids=["list", "object-array", "object-series"],
+)
+def test_cluster_metric_label_containers(convert):
+    labels_true = [0, 0, 1, 1, 2]
+    labels_pred = [0.5, 0.5, 0.7, 0.7, 0.7]
+    score = cu_ars(convert(labels_true), convert(labels_pred))
+    np.testing.assert_allclose(score, sk_ars(labels_true, labels_pred))
+    assert_almost_equal(entropy(convert(labels_true)), sp_entropy([2, 2, 1]))
+
+
 @pytest.mark.parametrize("cluster_size", [50_000, 65_536, 100_000])
 @pytest.mark.parametrize(
     "cu_metric, sk_metric",
