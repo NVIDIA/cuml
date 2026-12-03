@@ -899,6 +899,29 @@ def test_generated_inputs_match_workload(
 
 
 @pytest.mark.parametrize(
+    "estimator",
+    ["BernoulliNB", "MultinomialNB", "ComplementNB", "CategoricalNB"],
+)
+def test_naive_bayes_benchmarks_have_learnable_targets(estimator):
+    from sklearn import naive_bayes
+
+    suite = load_suite_reference("estimators", providers=["cuml"]).runs[0]
+    cases = [case for case in suite.cases if case.estimator == estimator]
+    assert cases
+    for case in cases:
+        case = replace(
+            case, training_rows=4000, test_rows=1000, generated_rows=5000
+        )
+        data = partition_data(case, *generate_data(case))
+        X, y = data.train["X"], data.train["y"]
+        model = getattr(naive_bayes, estimator)()
+        held_out = (data.test["X"], data.test["y"])
+        accuracy = model.fit(X, y).score(*held_out)
+        shuffled = np.random.default_rng(42).permutation(y)
+        assert accuracy > model.fit(X, shuffled).score(*held_out) + 0.15
+
+
+@pytest.mark.parametrize(
     "kind,estimator,other_estimator",
     [
         ("matrix", "PCA", "MultinomialNB"),
