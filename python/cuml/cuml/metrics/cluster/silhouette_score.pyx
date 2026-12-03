@@ -7,6 +7,7 @@ import numpy as np
 
 from cuml.internals import get_handle
 from cuml.internals.validation import check_array, check_consistent_length
+from cuml.metrics.cluster.utils import check_labels, encode_labels
 from cuml.metrics.pairwise_distances import _determine_metric
 
 from libc.stdint cimport uintptr_t
@@ -80,23 +81,15 @@ def _silhouette_coeff(X, labels, metric='euclidean', sil_scores=None, chunksize=
     cdef int n_cols = data.shape[1]
     dtype = data.dtype
 
-    labels = check_array(
-        labels,
-        ensure_2d=False,
-        order='C',
-        dtype=np.int32,
-        input_name='labels',
-    )
+    labels = check_labels(labels, input_name='labels')
     if labels.ndim != 1:
         raise ValueError(
             f"labels must be a 1D array, got shape {labels.shape}"
         )
     check_consistent_length(data, labels)
 
-    # Use cp.unique with return_inverse to get monotonic labels efficiently.
-    unique_labels, inverse = cp.unique(labels, return_inverse=True)
-    cdef int n_labels = unique_labels.shape[0]
-    mono_labels = cp.ascontiguousarray(inverse, dtype=np.int32)
+    cdef int n_labels
+    mono_labels, n_labels = encode_labels(labels)
 
     cdef uintptr_t scores_ptr
     if sil_scores is None:
