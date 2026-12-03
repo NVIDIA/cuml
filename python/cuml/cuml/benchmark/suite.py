@@ -182,7 +182,6 @@ class ResolvedCase:
             "input_format": self.input_format,
         }
         if self.lifecycle == "inference":
-            # Preserve the pre-scoring artifact representation and workload IDs.
             dataset_parameters.update(
                 train_rows=self.training_rows,
                 inference_rows=self.measured_rows,
@@ -190,7 +189,6 @@ class ResolvedCase:
                 fit_input_selection=list(self.fit_input_selection),
             )
         elif self.test_rows:
-            # Fitting with a held-out population is new; its size affects data.
             dataset_parameters.update(
                 train_rows=self.training_rows,
                 test_rows=self.test_rows,

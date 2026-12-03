@@ -29,7 +29,7 @@ class DtypeMapping(msgspec.Struct, forbid_unknown_fields=True):
 
 
 class ShapeManifest(msgspec.Struct, forbid_unknown_fields=True):
-    """Specify training and held-out populations independently of the operation."""
+    """Specify training and held-out populations."""
 
     features: PositiveCount
     train_rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
