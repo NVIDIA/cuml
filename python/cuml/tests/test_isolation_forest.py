@@ -497,10 +497,11 @@ def _to_old_treelite_format(model_bytes):
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_unpickle_old_treelite_format(anomaly_data, dtype):
+@pytest.mark.parametrize("params", [{}, {"max_depth": 3}, {"max_samples": 2}])
+def test_unpickle_old_treelite_format(anomaly_data, dtype, params):
     """Pickles with the pre-#8830 Treelite format are upgraded on load."""
     X = anomaly_data.astype(dtype)
-    model = cuIsolationForest(n_estimators=10, random_state=0).fit(X)
+    model = cuIsolationForest(n_estimators=10, random_state=0, **params).fit(X)
     old = pickle.loads(pickle.dumps(model))
     old._treelite_model_bytes = _to_old_treelite_format(
         model._treelite_model_bytes
@@ -520,6 +521,19 @@ def test_unpickle_old_treelite_format(anomaly_data, dtype):
         np.testing.assert_array_equal(
             restored_tree.tree_.n_node_samples, tree.tree_.n_node_samples
         )
+
+
+def test_unpickle_old_treelite_format_unrecoverable(anomaly_data):
+    """Loading fails if the sample counts cannot be recovered."""
+    model = cuIsolationForest(n_estimators=3, random_state=0).fit(anomaly_data)
+    old = pickle.loads(pickle.dumps(model))
+    old._treelite_model_bytes = _to_old_treelite_format(
+        model._treelite_model_bytes
+    )
+    old.max_samples_ += 1
+
+    with pytest.raises(ValueError, match="Refit the model"):
+        pickle.loads(pickle.dumps(old))
 
 
 def test_as_sklearn_pickle_roundtrip(blobs_data):
