@@ -479,6 +479,63 @@ def test_feature_indices_survive_native_pickle(blobs_data):
     )
 
 
+def _to_old_treelite_format(model_bytes):
+    """Rewrites a Treelite model in the format used before #8830."""
+    tl_model = treelite.Model.deserialize_bytes(model_bytes)
+    header = tl_model.get_header_accessor()
+    header.set_field("task_type", np.array([1], dtype=np.uint8))  # kRegressor
+    header.set_field("postprocessor", "identity")
+    header.set_field("ratio_c", np.array([1.0], dtype=np.float32))
+    header.set_field("attributes", "")
+    for tree_id in range(tl_model.num_tree):
+        tree = tl_model.get_tree_accessor(tree_id)
+        n_nodes = len(tree.get_field("cleft"))
+        tree.set_field("data_count", np.zeros(n_nodes, dtype=np.uint64))
+        tree.set_field("sum_hess", np.zeros(0, dtype=np.float64))
+        tree.set_field("sum_hess_present", np.zeros(0, dtype=np.uint8))
+    return tl_model.serialize_bytes()
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("params", [{}, {"max_depth": 3}, {"max_samples": 2}])
+def test_unpickle_old_treelite_format(anomaly_data, dtype, params):
+    """Pickles with the pre-#8830 Treelite format are upgraded on load."""
+    X = anomaly_data.astype(dtype)
+    model = cuIsolationForest(n_estimators=10, random_state=0, **params).fit(X)
+    old = pickle.loads(pickle.dumps(model))
+    old._treelite_model_bytes = _to_old_treelite_format(
+        model._treelite_model_bytes
+    )
+
+    restored = pickle.loads(pickle.dumps(old))
+
+    np.testing.assert_array_equal(
+        restored.score_samples(X), model.score_samples(X)
+    )
+    np.testing.assert_array_equal(restored.predict(X), model.predict(X))
+    for restored_tree, tree in zip(
+        restored.as_sklearn().estimators_,
+        model.as_sklearn().estimators_,
+        strict=True,
+    ):
+        np.testing.assert_array_equal(
+            restored_tree.tree_.n_node_samples, tree.tree_.n_node_samples
+        )
+
+
+def test_unpickle_old_treelite_format_unrecoverable(anomaly_data):
+    """Loading fails if the sample counts cannot be recovered."""
+    model = cuIsolationForest(n_estimators=3, random_state=0).fit(anomaly_data)
+    old = pickle.loads(pickle.dumps(model))
+    old._treelite_model_bytes = _to_old_treelite_format(
+        model._treelite_model_bytes
+    )
+    old.max_samples_ += 1
+
+    with pytest.raises(ValueError, match="Refit the model"):
+        pickle.loads(pickle.dumps(old))
+
+
 def test_as_sklearn_pickle_roundtrip(blobs_data):
     """The converted model survives pickling with identical behavior."""
     cu_model = cuIsolationForest(n_estimators=10, random_state=0).fit(
