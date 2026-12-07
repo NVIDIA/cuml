@@ -3608,6 +3608,17 @@ def test_explicit_dataset_populations(operation):
     )
 
 
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+def test_legacy_rows_migration_guidance(operation):
+    request = _request(operation=operation)
+    request["dataset"]["shape"]["rows"] = 100
+    replacement = "train_rows" if operation == "fit" else "test_rows"
+    with pytest.raises(
+        SuiteError, match=f"replace it with dataset.shape.{replacement}"
+    ):
+        resolve_case(request, PROFILE)
+
+
 @pytest.mark.parametrize("kind", ["dense", "csr", "categorical"])
 @pytest.mark.parametrize(
     "mode", ["training", "inference", "training-with-test"]
