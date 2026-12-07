@@ -181,15 +181,15 @@ def cuda_ptr(X):
 
 
 _ridge_transform = cp.ElementwiseKernel(
-    "T x, T s, T alpha, T thresh",
+    "T x, T s, T alpha",
     "T out",
-    "out = s < thresh ? 0 : x * s / (s * s + alpha)",
+    "out = s < 1e-15 ? 0 : x * s / (s * s + alpha)",
     "_ridge_transform",
 )
 _ridge_transform_no_alpha = cp.ElementwiseKernel(
-    "T x, T s, T thresh",
+    "T x, T s",
     "T out",
-    "out = s < thresh ? 0 : x / s",
+    "out = s < 1e-15 ? 0 : x / s",
     "_ridge_transform_no_alpha",
 )
 
@@ -330,20 +330,11 @@ def fit_least_squares(
 
     if solver == "svd":
         u, s, vh = cp.linalg.svd(X, full_matrices=False)
-        # Same default dynamic threshold as scipy.linalg.pinv/scipy.linalg.lstsq,
-        # capped at 1e-6 to match the default in sklearn's LinearRegression.
-        thresh = X.dtype.type(
-            min(s.max().get() * cp.finfo(X.dtype).eps * max(X.shape), 1e-6)
-        )
-        if thresh <= 0:
-            temp = cp.zeros((u.shape[1], y.shape[1]), dtype=X.dtype)
+        if alpha is None or (alpha == 0).all():
+            # Small optimization in the case of all-zero alpha
+            temp = _ridge_transform_no_alpha(u.T.dot(y), s[:, None])
         else:
-            temp = u.T.dot(y)
-            if alpha is None or (alpha == 0).all():
-                # Small optimization in the case of all-zero alpha
-                temp = _ridge_transform_no_alpha(temp, s[:, None], thresh)
-            else:
-                temp = _ridge_transform(temp, s[:, None], alpha, thresh)
+            temp = _ridge_transform(u.T.dot(y), s[:, None], alpha)
         coef = vh.T.dot(temp).T
         n_iter = None
     elif solver == "lsmr":
