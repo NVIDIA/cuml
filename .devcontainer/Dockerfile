@@ -7,6 +7,8 @@ FROM ${BASE} as pip-base
 
 ENV DEFAULT_VIRTUAL_ENV=rapids
 ENV RAPIDS_LIBUCX_PREFER_SYSTEM_LIBRARY=true
+# CUDA wheels can shadow the system nvcc after venv activation.
+ENV CUDACXX=/usr/local/cuda/bin/nvcc
 
 RUN apt update -y \
  && DEBIAN_FRONTEND=noninteractive apt install -y \
