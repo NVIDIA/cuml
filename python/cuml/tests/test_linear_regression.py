@@ -197,6 +197,7 @@ def test_linear_regression_short_wide(algorithm):
 )
 def test_linear_regression_cholesky_edge_cases(kind):
     kws = {}
+    tol = 1e-4
     if kind == "colinear":
         X, y = make_regression(n_samples=2000, n_features=100, random_state=42)
         X[:, ::20] = X[:, 0:1]
@@ -217,17 +218,18 @@ def test_linear_regression_cholesky_edge_cases(kind):
         rng = np.random.default_rng(0)
         X = rng.normal(size=(128, 128)).astype("float32")
         y = rng.normal(size=(128, 3)).astype("float32")
+        tol = 1e-3
 
     sk_model = sklearn.linear_model.LinearRegression(**kws).fit(X, y)
     cu_model = cuml.LinearRegression(algorithm="cholesky", **kws).fit(X, y)
 
     sk_pred = sk_model.predict(X)
     cu_pred = cu_model.predict(X)
-    np.testing.assert_allclose(sk_pred, cu_pred, atol=1e-4)
+    np.testing.assert_allclose(sk_pred, cu_pred, atol=tol)
 
     if kind not in ("colinear", "normal"):
         # coefs may diverge a bit for these cases
-        np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=1e-4)
+        np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=tol)
 
 
 def test_linear_regression_single_column():

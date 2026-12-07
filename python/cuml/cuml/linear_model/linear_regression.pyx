@@ -379,14 +379,18 @@ class LinearRegression(InteropMixin,
         fallback_reason = None
         if self.positive:
             solver = "nnls"
-        elif self.algorithm == "cholesky" and sp.issparse(X) and self.fit_intercept:
-            solver = "lsmr"
-            fallback_reason = "sparse X with `fit_intercept=True`"
-        elif self.algorithm in ("cholesky", "svd", "lsmr"):
-            solver = self.algorithm
         elif sp.issparse(X):
-            solver = "lsmr"
-            fallback_reason = "sparse X"
+            if self.algorithm == "cholesky":
+                if self.fit_intercept:
+                    solver = "lsmr"
+                    fallback_reason = "sparse X with `fit_intercept=True`"
+                else:
+                    solver = "cholesky"
+            else:
+                solver = "lsmr"
+                fallback_reason = "sparse X"
+        elif self.algorithm in ("cholesky", "lsmr", "svd"):
+            solver = self.algorithm
         elif X.shape[1] == 1:
             solver = "svd"
             fallback_reason = "single-column X"
