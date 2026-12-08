@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import math
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -161,6 +162,26 @@ def resolve_dataset(
         if parameters["density"] > 1:
             raise ValueError("density must be in (0, 1]")
     return parameters
+
+
+@dataclass(frozen=True)
+class DatasetPartitions:
+    """Store training data and an optional disjoint test population."""
+
+    train: dict[str, Any]
+    test: dict[str, Any] | None = None
+
+
+def partition_data(case: ResolvedCase, X: Any, y: Any) -> DatasetPartitions:
+    """Split generated host data into contiguous workload populations."""
+    split = case.training_rows
+
+    if not case.test_rows:
+        return DatasetPartitions(train={"X": X, "y": y})
+    return DatasetPartitions(
+        train={"X": X[:split], "y": y[:split]},
+        test={"X": X[split:], "y": y[split:]},
+    )
 
 
 def generate_data(case: ResolvedCase) -> tuple[Any, Any]:
