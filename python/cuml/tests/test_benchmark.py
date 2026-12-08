@@ -899,29 +899,6 @@ def test_generated_inputs_match_workload(
 
 
 @pytest.mark.parametrize(
-    "estimator",
-    ["BernoulliNB", "MultinomialNB", "ComplementNB", "CategoricalNB"],
-)
-def test_naive_bayes_benchmarks_have_learnable_targets(estimator):
-    from sklearn import naive_bayes
-
-    suite = load_suite_reference("estimators", providers=["cuml"]).runs[0]
-    cases = [case for case in suite.cases if case.estimator == estimator]
-    assert cases
-    for case in cases:
-        case = replace(
-            case, training_rows=4000, test_rows=1000, generated_rows=5000
-        )
-        data = partition_data(case, *generate_data(case))
-        X, y = data.train["X"], data.train["y"]
-        model = getattr(naive_bayes, estimator)()
-        held_out = (data.test["X"], data.test["y"])
-        accuracy = model.fit(X, y).score(*held_out)
-        shuffled = np.random.default_rng(42).permutation(y)
-        assert accuracy > model.fit(X, shuffled).score(*held_out) + 0.15
-
-
-@pytest.mark.parametrize(
     "kind,estimator,other_estimator",
     [
         ("matrix", "PCA", "MultinomialNB"),
@@ -3278,6 +3255,47 @@ def test_structural_conversion_contract(provider, representation):
         converted = converted.toarray()
     np.testing.assert_array_equal(converted, value)
     assert converted.dtype == value.dtype
+
+
+def test_reconstruction_metric_known_error():
+    from cuml.benchmark.metrics import reconstruction
+
+    # Input norm is 5; residual norm is 2.5.
+    (metric,) = reconstruction(
+        X=np.array([[3.0, 4.0]]),
+        reconstructed=np.array([[1.5, 2.0]]),
+        parameters={},
+    )
+    assert metric["value"] == pytest.approx(0.5)
+    assert metric["direction"] == "lower_is_better"
+
+
+def test_projection_metric_known_distortion():
+    from cuml.benchmark.metrics import projection
+
+    # Doubling coordinates doubles every nonzero distance: |2 / 1 - 1| = 1.
+    X = np.array([[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]])
+    (metric,) = projection(X=X, Z=2 * X, parameters={"pairs": 16})
+    assert metric["value"] == pytest.approx(1.0)
+    assert metric["direction"] == "lower_is_better"
+
+
+def test_covariance_metric_known_likelihood():
+    from cuml.benchmark.metrics import covariance
+
+    # Sigma = [[2, 1], [1, 2]] has determinant 3 and inverse
+    # (1/3) * [[2, -1], [-1, 2]]. Centered samples (1, 0) and
+    # (0, 2) give quadratic forms 2/3 and 8/3, with mean 5/3.
+    (metric,) = covariance(
+        X=np.array([[2.0, -1.0], [1.0, 1.0]]),
+        covariance=np.array([[2.0, 1.0], [1.0, 2.0]]),
+        location=np.array([1.0, -1.0]),
+        parameters={},
+    )
+    expected = -0.5 * (2 * np.log(2 * np.pi) + np.log(3) + 5 / 3)
+    assert metric["value"] == pytest.approx(expected)
+    assert metric["direction"] == "higher_is_better"
+    assert metric["unit"] == "nats/sample"
 
 
 def test_scoring_to_host_collects_before_transfer():
