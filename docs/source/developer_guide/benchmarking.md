@@ -60,9 +60,10 @@ generators, workload IDs, and resolved `rows=N`, `features=N`, and
 `dtype=TYPE` attributes. Combine terms with lowercase `not`, `and`, `or`, and
 parentheses.
 
-Selection uses measured row counts after profile scaling: `rows: 200` with
-`size_scale: 0.5` matches `rows=100`. Measured row counts are rounded and clamped
-to at least 32; feature counts are unchanged.
+Selection uses measured row counts after profile scaling: `train_rows: 200`
+for fitting or `test_rows: 200` for inference with `size_scale: 0.5` matches
+`rows=100`. Both populations are rounded and clamped to at least 32 rows;
+feature counts are unchanged.
 
 Invalid expressions or no matches exit nonzero. The `--collect-only` option
 reports counts by provider. Resuming requires the same selected cases as the
@@ -87,7 +88,7 @@ cases:
     tags: [clustering]
     dataset:
       generator: blobs
-      shape: {rows: 1024, features: 8}
+      shape: {train_rows: 1024, features: 8}
       dtype: float32
       format: dense
       parameters: {centers: 5, cluster_std: 1.0}
@@ -149,7 +150,7 @@ cases:
   - estimator: HDBSCAN
     dataset:
       generator: blobs
-      shape: {rows: 1024, features: 8}
+      shape: {train_rows: 1024, features: 8}
       parameters: {centers: 5}
     operation: fit_predict
     input_selection: [X]
@@ -173,6 +174,17 @@ HDBSCAN.
 
 Suite loading validates the manifest structure, inference inputs, provider
 compatibility, and workload IDs before execution.
+
+### Training and test populations
+
+Specify `dataset.shape.train_rows` for training and optional `test_rows` for
+held-out data. Inference requires both populations. The generator creates their
+sum and uses the first rows for training, with the remaining rows reserved for
+testing. Both counts are profile-scaled and clamped to at least 32 rows.
+Fitting uses training rows inside timing; inference fits outside timing and
+measures the test population. A fitting case with test rows still trains only
+on the training population. Changing either count can change the generated
+training samples and workload ID.
 
 ## Timing and results
 
