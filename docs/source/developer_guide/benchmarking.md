@@ -249,8 +249,10 @@ dataset:
 
 Scoring requires `test_rows`; see
 [Training and test populations](#training-and-test-populations).
-Fitting workloads evaluate the fitted model on those held-out inputs. Prediction
-workloads reuse the measured predictions, without another prediction call.
+Scoring evaluates the fitted estimator on held-out test inputs. Prediction-based
+scorers (_e.g._, `accuracy`, `r2`, and `adjusted_rand`) reuse the measured output for
+`predict` workloads; other scorers may call additional estimator methods outside
+timing.
 Scoring runs outside timing and records quality metrics alongside each
 measurement. Failing to obtain a requested score fails the case.
 
