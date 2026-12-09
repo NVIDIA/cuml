@@ -38,6 +38,10 @@ pushd cpp
 doxygen Doxyfile.in
 popd
 
+rapids-logger "Test the release-notes Sphinx extension"
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+  python -m pytest -c /dev/null docs/source/sphinxext/tests -q
+
 rapids-logger "Build the combined Python and C++ Sphinx documentation"
 pushd docs
 sphinx-build -b dirhtml ./source _html -W

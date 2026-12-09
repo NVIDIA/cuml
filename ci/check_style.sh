@@ -32,4 +32,5 @@ pre-commit run --all-files --show-diff-on-failure
 rapids-logger "Run justfile smoke tests"
 just --version
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
-  python -m pytest -c /dev/null ci/tests/test_justfile.py -q
+  python -m pytest -c /dev/null ci/tests/test_justfile.py \
+    docs/source/sphinxext/tests -q
