@@ -175,7 +175,7 @@ class ClassificationObjectiveFunction {
                              int bin,
                              const DatasetT& dataset,
                              std::int64_t row,
-                             std::size_t position) const
+                             std::int64_t position) const
   {
     auto weight = weighted ? dataset.weight(row, position) : 1.0;
     BinT::IncrementHistogram(histogram, n_bins, bin, dataset.labels[row], weight);
@@ -187,7 +187,7 @@ class ClassificationObjectiveFunction {
                                  int output_count,
                                  const DatasetT& dataset,
                                  std::int64_t row,
-                                 std::size_t position) const
+                                 std::int64_t position) const
   {
     auto label = dataset.labels[row];
     if constexpr (single_tile) {
@@ -451,7 +451,7 @@ class RegressionObjectiveFunction {
                              int bin,
                              const DatasetT& dataset,
                              std::int64_t row,
-                             std::size_t position) const
+                             std::int64_t position) const
   {
     auto weight = weighted ? dataset.weight(row, position) : 1.0;
     for (std::int64_t target = 0; target < num_outputs; ++target) {
@@ -466,7 +466,7 @@ class RegressionObjectiveFunction {
                                  int,
                                  const DatasetT& dataset,
                                  std::int64_t row,
-                                 std::size_t position) const
+                                 std::int64_t position) const
   {
     // Targets are column-major; each block accumulates exactly one target.
     auto label  = dataset.labels[row + std::int64_t(output_begin) * dataset.n_rows];

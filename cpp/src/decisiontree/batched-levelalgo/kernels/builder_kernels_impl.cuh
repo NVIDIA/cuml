@@ -249,7 +249,9 @@ CUML_KERNEL void buildLeafHistogramsKernel(ObjectiveT objective,
     histogram[i] = BinT();
   }
   __syncthreads();
-  for (auto i = range.begin + tid; i < range.begin + range.count; i += blockDim.x) {
+  const auto begin = static_cast<std::int64_t>(range.begin);
+  const auto end   = begin + static_cast<std::int64_t>(range.count);
+  for (auto i = begin + tid; i < end; i += blockDim.x) {
     auto row = dataset.row_ids[i];
     objective.template IncrementLeafHistogram<kSingleTile>(
       histogram, output_begin, output_count, dataset, row, i);
@@ -366,8 +368,8 @@ CUML_KERNEL void buildHistogramsKernel(typename ObjectiveT::BinT* histograms,
   WorkloadInfo workload_info_cta = workload_info[blockIdx.x];
   std::int64_t nid               = workload_info_cta.nodeid;
   const auto work_item           = work_items[nid];
-  auto range_start               = work_item.instances.begin;
-  auto range_len                 = work_item.instances.count;
+  auto range_start               = static_cast<std::int64_t>(work_item.instances.begin);
+  auto range_len                 = static_cast<std::int64_t>(work_item.instances.count);
 
   std::int64_t offset_blockid = workload_info_cta.offset_blockid;
   std::int64_t num_blocks     = workload_info_cta.num_blocks;

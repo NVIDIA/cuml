@@ -7,7 +7,6 @@
 
 #include <raft/util/cuda_utils.cuh>
 
-#include <cstddef>
 #include <cstdint>
 
 namespace ML {
@@ -45,7 +44,7 @@ struct Dataset {
     return data[row * row_stride + col * col_stride];
   }
 
-  HDI double weight(std::int64_t row, std::size_t position) const
+  HDI double weight(std::int64_t row, std::int64_t position) const
   {
     if (bootstrap_multiplicities != nullptr) {
       return static_cast<double>(bootstrap_multiplicities[position]);
