@@ -1,3 +1,161 @@
+# cuml 26.12.00 (9 Dec 2026)
+
+### 🚨 Breaking Changes
+* Remove abandoned C++ genetic programming implementation by @csadorf in https://github.com/NVIDIA/cuml/pull/8713
+* Remove internal `numba.cuda` usage by @jcrist in https://github.com/NVIDIA/cuml/pull/8755
+* [ENH] Use full variance as random forest MSE impurity. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8769
+* Replace CPU/GPU benchmark pairs with a provider-independent declarative benchmark suite by @csadorf in https://github.com/NVIDIA/cuml/pull/8763
+* [ENH] Normalize the random forest impurity decrease. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8771
+* Publish benchmark interruption-test PIDs atomically by @betatim in https://github.com/NVIDIA/cuml/pull/8844
+### 🐛 Bug Fixes
+* Bump oldest CUDA 12 cuda-bindings to 12.9.3 by @csadorf in https://github.com/NVIDIA/cuml/pull/8585
+* Exclude libkvikio from libcuml wheel repair by @csadorf in https://github.com/NVIDIA/cuml/pull/8604
+* Fix genetic namespace API docs by @csadorf in https://github.com/NVIDIA/cuml/pull/8676
+* build: link cuVS when SVM is the only algorithm selected by @maxwbuckley in https://github.com/NVIDIA/cuml/pull/8532
+* Xfail H100-sensitive numerical tests in cuml.accel by @aamijar in https://github.com/NVIDIA/cuml/pull/8721
+* Xfail H100-sensitive test_umap_sparse_transform_on_iris by @aamijar in https://github.com/NVIDIA/cuml/pull/8722
+* Stabilize singular empirical covariance precision by @sylvesterkaczmarek in https://github.com/NVIDIA/cuml/pull/8606
+* Fix build for MG C++ tests by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8683
+* Fix Normalizer parameter cloning in ColumnTransformer by @sylvesterkaczmarek in https://github.com/NVIDIA/cuml/pull/8580
+* Xfail HDBSCAN assertion failures in native and upstream tests by @csadorf in https://github.com/NVIDIA/cuml/pull/8753
+* Skip XGBoost TreeSHAP tests on SM70 by @csadorf in https://github.com/NVIDIA/cuml/pull/8761
+* Fix device memory leak of the RBC index in DBSCAN by @maxwbuckley in https://github.com/NVIDIA/cuml/pull/8758
+* Test HDBSCAN membership correctly by @divyegala in https://github.com/NVIDIA/cuml/pull/8756
+* [BUG] Fix RF tests debug compilation. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8770
+* Support per-feature alpha in ComplementNB by @roma5087 in https://github.com/NVIDIA/cuml/pull/8666
+* Fix TargetEncoder sklearn export and reject unsupported statistics by @CodeTrainerMan in https://github.com/NVIDIA/cuml/pull/8765
+* Build llms.txt sequentially to avoid notebook file races by @csadorf in https://github.com/NVIDIA/cuml/pull/8789
+* Fix LogisticRegression compatibility with nightly scikit-learn by @csadorf in https://github.com/NVIDIA/cuml/pull/8787
+* Xfail fuzzy simplicial set graph assertions by @csadorf in https://github.com/NVIDIA/cuml/pull/8799
+* Fix `pairwise_distances` with 1 sample Y by @jcrist in https://github.com/NVIDIA/cuml/pull/8800
+* Declare libgomp as a libcuml host dependency by @csadorf in https://github.com/NVIDIA/cuml/pull/8803
+* Fix benchmark stderr forwarding after snapshot-less timeouts by @csadorf in https://github.com/NVIDIA/cuml/pull/8834
+* Fix t-SNE KL divergence for small probabilities by @viclafargue in https://github.com/NVIDIA/cuml/pull/8828
+* Fix UMAP fuzzy simplicial set handling of nonzero self-distances by @viclafargue in https://github.com/NVIDIA/cuml/pull/8823
+* Fix LogisticRegression interop for scikit-learn 1.10 and the `l1_ratio` export in `as_sklearn()` by @betatim in https://github.com/NVIDIA/cuml/pull/8855
+* PCA.fit_transform: validate the input once by @maxwbuckley in https://github.com/NVIDIA/cuml/pull/8811
+* Xfail intermittent spectral clustering reproducibility assertions by @csadorf in https://github.com/NVIDIA/cuml/pull/8870
+* Xfail intermittent KMeans transform self-distance assertion by @csadorf in https://github.com/NVIDIA/cuml/pull/8873
+* Skip ONNX tests for known skl2onnx import failure with nightly scikit-learn by @csadorf in https://github.com/NVIDIA/cuml/pull/8871
+* [RF] Fix multi-class with large number of classes. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8865
+* Ensure MPI_Finalize() gets called before MG_RF_QUANTILE_TEST exits by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8806
+* Avoid replacing cuML README symlink by @msarahan in https://github.com/NVIDIA/cuml/pull/8744
+* Add explicit cuda-core dependency by @csadorf in https://github.com/NVIDIA/cuml/pull/8900
+* Avoid CMake 4.5 CUDA target export incompatibility by @vyasr in https://github.com/NVIDIA/cuml/pull/8905
+* Fix KMeans transform by @viclafargue in https://github.com/NVIDIA/cuml/pull/8914
+* Fix scikit-learn nightly compatibility by @csadorf in https://github.com/NVIDIA/cuml/pull/8977
+* Fall back for scikit-learn 1.10 categorical random forests by @csadorf in https://github.com/NVIDIA/cuml/pull/8987
+* Cap the CUDA 13 nvcc wheel below 13.5 by @vyasr in https://github.com/NVIDIA/cuml/pull/9001
+### 📖 Documentation
+* Forward merge release/26.10 into main by @csadorf in https://github.com/NVIDIA/cuml/pull/8688
+* Add agent-friendly documentation output by @jacobtomlinson in https://github.com/NVIDIA/cuml/pull/8685
+* Fix typos in docstrings, comments and messages by @maxwbuckley in https://github.com/NVIDIA/cuml/pull/8757
+* Update docs to match actual project requirements by @robertmaynard in https://github.com/NVIDIA/cuml/pull/8790
+* Fix broken links reported by lychee by @ncclementi in https://github.com/NVIDIA/cuml/pull/8838
+* Check for known fixes before reporting cuML bugs by @csadorf in https://github.com/NVIDIA/cuml/pull/8791
+* Correct CMake build option names and defaults in build documentation by @ncclementi in https://github.com/NVIDIA/cuml/pull/8850
+* Add installation link to cuml accel and example link by @ncclementi in https://github.com/NVIDIA/cuml/pull/8848
+* Clarify labeling for PRs that introduce deprecations by @csadorf in https://github.com/NVIDIA/cuml/pull/8868
+* Update ONNX Runtime compatibility notes and fix broken links by @csadorf in https://github.com/NVIDIA/cuml/pull/8950
+### 🚀 New Features
+* Add support for `AgglomerativeClustering.distances_` by @jcrist in https://github.com/NVIDIA/cuml/pull/8714
+* Add LocalOutlierFactor to cuml.neighbors by @JulienAu in https://github.com/NVIDIA/cuml/pull/8554
+* [FEA] Implement greedy grow policy for random forest. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8815
+* Add keyword selection and collection-only benchmark CLI options by @csadorf in https://github.com/NVIDIA/cuml/pull/8866
+* Add NNLS solvers and support `LinearRegression(positive=True)` by @achirkin in https://github.com/NVIDIA/cuml/pull/8402
+### 🛠️ Improvements
+* CI: Use isolated build for all wheel packages by @robertmaynard in https://github.com/NVIDIA/cuml/pull/8572
+* Update pip devcontainers to UCX 1.21 by @bdice in https://github.com/NVIDIA/cuml/pull/8593
+* docs-build: switch to RTX Pro 6000 by @jameslamb in https://github.com/NVIDIA/cuml/pull/8555
+* CI: Migrate custom jobs to RTX PRO 6000 by @bdice in https://github.com/NVIDIA/cuml/pull/8561
+* RM unused version-map parameter from GHA workflows by @josephine-wolf-oberholtzer in https://github.com/NVIDIA/cuml/pull/8648
+* Use new `verify-dependencies` hook from pre-commit-hooks by @KyleFromNVIDIA in https://github.com/NVIDIA/cuml/pull/8655
+* Update Doxygen to 1.18.0 by @vuule in https://github.com/NVIDIA/cuml/pull/8641
+* Remove redundant devcontainer dependency list by @bdice in https://github.com/NVIDIA/cuml/pull/8660
+* Inherit PR planning fields from linked issues by @csadorf in https://github.com/NVIDIA/cuml/pull/8690
+* Update contribution process by @csadorf in https://github.com/NVIDIA/cuml/pull/8681
+* Make PR project automation reliable across target branches by @csadorf in https://github.com/NVIDIA/cuml/pull/8701
+* Use `RandomForestClassifier` in `cuml.accel` example by @jcrist in https://github.com/NVIDIA/cuml/pull/8712
+* Limit nightly test dependencies to requirements output by @csadorf in https://github.com/NVIDIA/cuml/pull/8702
+* Remove deprecated `cuml.tsa` by @jcrist in https://github.com/NVIDIA/cuml/pull/8704
+* Replace CUB umbrella header with specific includes by @bdice in https://github.com/NVIDIA/cuml/pull/8730
+* Seed pre-commit cache from main builds by @bdice in https://github.com/NVIDIA/cuml/pull/8729
+* Update CI failure issue template for objective reports by @csadorf in https://github.com/NVIDIA/cuml/pull/8720
+* Enforce benchmark coverage declarations for new estimators by @FinalSunFlower in https://github.com/NVIDIA/cuml/pull/8686
+* Build MG C++ tests in libcuml-tests by @bdice in https://github.com/NVIDIA/cuml/pull/8736
+* FIX `IsolationForest` feature selection bias by @betatim in https://github.com/NVIDIA/cuml/pull/8727
+* Warp-aggregate the attractive-force atomics in t-SNE by @maxwbuckley in https://github.com/NVIDIA/cuml/pull/8565
+* Remove Breathe upper version bound by @csadorf in https://github.com/NVIDIA/cuml/pull/8733
+* ci: use proxy cache for pypi.anaconda.org, remove pip indices from dependencies.yaml by @jameslamb in https://github.com/NVIDIA/cuml/pull/8738
+* FIX Match upcoming `QuantileTransformer` changes for scikit-learn 1.10 by @betatim in https://github.com/NVIDIA/cuml/pull/8691
+* Remove deprecations for 26.12 dev cycle by @jcrist in https://github.com/NVIDIA/cuml/pull/8746
+* Drop Python 3.11 support by @jameslamb in https://github.com/NVIDIA/cuml/pull/8749
+* FIX Handle deprecation of `C` in favour of `alpha` for `cuml.accel` by @betatim in https://github.com/NVIDIA/cuml/pull/8759
+* Match `QuantileTransformers` subsample default value to scikit-learn by @betatim in https://github.com/NVIDIA/cuml/pull/8710
+* ignore openmpi run_exports in libcuml packages by @jameslamb in https://github.com/NVIDIA/cuml/pull/8768
+* Fix one more Logistic regression C deprecation by @betatim in https://github.com/NVIDIA/cuml/pull/8766
+* Add NVSkills CI workflow by @btepera in https://github.com/NVIDIA/cuml/pull/8776
+* Fix insufficient training samples in IVF-PQ tests by @viclafargue in https://github.com/NVIDIA/cuml/pull/8780
+* FIX Treat missing string value seen during `fit` as its own category by @betatim in https://github.com/NVIDIA/cuml/pull/8698
+* Add `OrdinalEncoder` support to `cuml.accel` by @jcrist in https://github.com/NVIDIA/cuml/pull/8772
+* Expand sklearn compatibility coverage by @jcrist in https://github.com/NVIDIA/cuml/pull/8777
+* Upgrade conda builds to latest rattler-build by @vyasr in https://github.com/NVIDIA/cuml/pull/8774
+* Remove temporary rattler-build installer by @vyasr in https://github.com/NVIDIA/cuml/pull/8786
+* Add a cuML agent skill by @betatim in https://github.com/NVIDIA/cuml/pull/8737
+* Update nvForest integration to use CUDA streams by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8601
+* Use the Scientific Python nightly index for CuPy compatibility tests by @csadorf in https://github.com/NVIDIA/cuml/pull/8785
+* [ENH] Remove statsmodels from the dependencies. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8794
+* Removed xfail markers in test_metrics.py by @silasmue in https://github.com/NVIDIA/cuml/pull/7744
+* Add pytest timing summaries to CI by @csadorf in https://github.com/NVIDIA/cuml/pull/8792
+* Implement Lychee weekly check and fix broken links by @ncclementi in https://github.com/NVIDIA/cuml/pull/8793
+* Use rapids-github-fetch in ci/check_style.sh by @bdice in https://github.com/NVIDIA/cuml/pull/8797
+* Use new `constraints` type from DFG by @KyleFromNVIDIA in https://github.com/NVIDIA/cuml/pull/8775
+* include nvdashboard gpu toggle docs by @ncclementi in https://github.com/NVIDIA/cuml/pull/8805
+* Fix RandomForest warning assertion and remove obsolete xfails by @csadorf in https://github.com/NVIDIA/cuml/pull/8819
+* Remove CI telemetry setup and reporting by @msarahan in https://github.com/NVIDIA/cuml/pull/8798
+* Remove `constraints` argument from `rapids-generate-pip-constraints` by @KyleFromNVIDIA in https://github.com/NVIDIA/cuml/pull/8821
+* Pin Treelite version by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8822
+* Implement multiclass classifiers with CuPy by @NIne-WIngEd in https://github.com/NVIDIA/cuml/pull/8495
+* [Dask RF] Implement weighted row sampling using global CDF by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8725
+* Better handle `None`/`NaN` in encoder interop by @jcrist in https://github.com/NVIDIA/cuml/pull/8804
+* Make `numba.cuda`/`numba_cuda_mlir` optional dependencies by @jcrist in https://github.com/NVIDIA/cuml/pull/8801
+* Update `test_max_leaf_nodes_max_depth` tests xfails by @jcrist in https://github.com/NVIDIA/cuml/pull/8826
+* pytest 9.2.0 compat for upstream tests by @jcrist in https://github.com/NVIDIA/cuml/pull/8829
+* Fixup `cuml.multiclass` by @jcrist in https://github.com/NVIDIA/cuml/pull/8825
+* Use Treelite 4.8.1 by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8827
+* [RF] Drop internal predict methods. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8831
+* IsolationForest: Use built-in primitives from Treelite by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8830
+* Build and test with CUDA 13.4.3 by @jameslamb in https://github.com/NVIDIA/cuml/pull/8832
+* Measure native benchmarks with device-resident inputs and outputs by @csadorf in https://github.com/NVIDIA/cuml/pull/8836
+* ci: Revert matrix_type overrides in for CUDA 13.4 by @jameslamb in https://github.com/NVIDIA/cuml/pull/8843
+* perf: Normalize sparse inputs to CSR in `Ridge`/`LinearRegression` fit by @jcrist in https://github.com/NVIDIA/cuml/pull/8837
+* FIX Remove references to rapids.ai from the cuml skill by @betatim in https://github.com/NVIDIA/cuml/pull/8853
+* Add metadata tags to benchmark cases by @csadorf in https://github.com/NVIDIA/cuml/pull/8857
+* [RF] Deprecate the max_leaves parameter. by @trivialfis in https://github.com/NVIDIA/cuml/pull/8867
+* Remove xgboost future warning filter by @chyunsu3 in https://github.com/NVIDIA/cuml/pull/8881
+* Disable CodeRabbit docstring coverage check by @csadorf in https://github.com/NVIDIA/cuml/pull/8893
+* DOC Clarify HDBSCAN min_samples=None core distance behavior by @parth-17512 in https://github.com/NVIDIA/cuml/pull/8898
+* Restore spectral clustering reproducibility tests by @csadorf in https://github.com/NVIDIA/cuml/pull/8904
+* Update pip devcontainers to UCX 1.21.1 by @jameslamb in https://github.com/NVIDIA/cuml/pull/8912
+* Add `cholesky`/`lu` solvers to `Ridge`/`LinearRegression` by @jcrist in https://github.com/NVIDIA/cuml/pull/8851
+* Temporarily skip V100 CI jobs by @csadorf in https://github.com/NVIDIA/cuml/pull/8918
+* Restore V100 CI jobs by @csadorf in https://github.com/NVIDIA/cuml/pull/8922
+* Avoid accidental FP64 promotion in t-SNE and HDBSCAN float kernels by @maxwbuckley in https://github.com/NVIDIA/cuml/pull/8538
+* Use `cholesky` instead of `lu` in `LinearRegression` by @jcrist in https://github.com/NVIDIA/cuml/pull/8932
+* drop 'nltk' dependency by @jameslamb in https://github.com/NVIDIA/cuml/pull/8929
+
+## New Contributors
+* @vuule made their first contribution in https://github.com/NVIDIA/cuml/pull/8641
+* @sylvesterkaczmarek made their first contribution in https://github.com/NVIDIA/cuml/pull/8606
+* @FinalSunFlower made their first contribution in https://github.com/NVIDIA/cuml/pull/8686
+* @jacobtomlinson made their first contribution in https://github.com/NVIDIA/cuml/pull/8685
+* @btepera made their first contribution in https://github.com/NVIDIA/cuml/pull/8776
+* @roma5087 made their first contribution in https://github.com/NVIDIA/cuml/pull/8666
+* @CodeTrainerMan made their first contribution in https://github.com/NVIDIA/cuml/pull/8765
+* @parth-17512 made their first contribution in https://github.com/NVIDIA/cuml/pull/8898
+
+**Full Changelog**: https://github.com/NVIDIA/cuml/compare/v26.12.00a...release/26.12
+
 # cuml 26.10.00 (7 Oct 2026)
 
 ### 🚨 Breaking Changes
