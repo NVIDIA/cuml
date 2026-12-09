@@ -44,7 +44,8 @@ struct Dataset {
     return data[row * row_stride + col * col_stride];
   }
 
-  HDI double weight(std::int64_t row, std::int64_t position) const
+  // effective weight for a particular training row in the histogram calculation
+  HDI double effective_weight(std::int64_t row, std::int64_t position) const
   {
     if (bootstrap_multiplicities != nullptr) {
       return static_cast<double>(bootstrap_multiplicities[position]);
