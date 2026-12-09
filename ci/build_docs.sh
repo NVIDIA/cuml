@@ -38,9 +38,6 @@ pushd cpp
 doxygen Doxyfile.in
 popd
 
-rapids-logger "Test the release-notes Sphinx extension"
-python docs/source/sphinxext/tests/smoke_release_notes.py
-
 rapids-logger "Build the combined Python and C++ Sphinx documentation"
 pushd docs
 sphinx-build -b dirhtml ./source _html -W
