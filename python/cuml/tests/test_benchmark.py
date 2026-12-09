@@ -93,10 +93,12 @@ def _suite(*cases, provider="scikit-learn"):
 
 
 def _benchmark(case, provider="scikit-learn", **kwargs):
+    suite = _suite(case, provider=provider)
     return harness._benchmark_case(
-        _suite(case, provider=provider),
+        suite,
         case,
         implementation_record=PACKAGE,
+        config=suite.provider_spec.configure_estimator(case),
         **kwargs,
     )
 
@@ -1309,6 +1311,52 @@ def _run_cli(manifest, output, *, resume=False):
     )
 
 
+def test_provider_configures_each_case_once(registered_suite, monkeypatch):
+    manifest, output, events, state = registered_suite
+    configure_estimator = Provider.configure_estimator
+    prepare_estimator = Provider.prepare_estimator
+    configs = []
+
+    def configure(self, case):
+        decision = replace(
+            configure_estimator(self, case),
+            metadata={"decision": len(configs)},
+        )
+        configs.append(decision)
+        return decision
+
+    @contextlib.contextmanager
+    def prepare(self, decision, runtime):
+        index = decision.metadata["decision"]
+        assert decision is configs[index]
+        events.append(("enter", index))
+        try:
+            with prepare_estimator(self, decision, runtime) as make_estimator:
+                yield make_estimator
+        finally:
+            events.append(("exit", index))
+
+    monkeypatch.setattr(Provider, "configure_estimator", configure)
+    monkeypatch.setattr(Provider, "prepare_estimator", prepare)
+    state["failure"] = RuntimeError("measurement failed")
+    assert _run_cli(manifest, output) == 1
+    artifact = json.loads(output.read_text())
+    run = artifact["run"]["extensions"][harness.EXTENSION]
+    assert len(configs) == len(artifact["results"]) == 2
+    for i, (entry, result) in enumerate(
+        zip(run["execution_plan"], artifact["results"], strict=True)
+    ):
+        assert (
+            entry["decision"]
+            == result["extensions"][harness.EXTENSION]["decision"]
+            == i
+        )
+        assert (
+            events[events.index(("enter", i)) + 1 : events.index(("exit", i))]
+            == [("fit", 32 if i == 0 else 64)] * 2
+        )
+
+
 def test_cli_artifact_checkpoint_and_resume(registered_suite, monkeypatch):
     manifest, output, events, state = registered_suite
     checkpoints = []
@@ -2146,7 +2194,10 @@ def test_subprocess_failure_preserves_last_phase(
 
     monkeypatch.setattr(harness, "run_in_subprocess", fail)
     case = resolve_case(_request(timeout_sec=10), PROFILE)
-    result = harness._run_case(_suite(case), case, PACKAGE)
+    suite = _suite(case)
+    result = harness._run_case(
+        suite, case, PACKAGE, suite.provider_spec.configure_estimator(case)
+    )
     assert result["outcome"]["status"] == "failed"
     assert result["outcome"]["last_phase"] == "warmup"
     assert result["outcome"]["error"]["type"] == error_type
@@ -2602,6 +2653,79 @@ def test_dask_input_conversion(estimator):
         cp.testing.assert_array_equal(converted_y.compute(), cp.asarray(y))
 
 
+@pytest.mark.parametrize("operation", ["fit", "kneighbors"])
+@pytest.mark.parametrize("policy", ["defaults", "parallel-defaults"])
+def test_sklearn_policy_respects_operation_and_declared_algorithm(
+    operation, policy
+):
+    parameters = {"n_neighbors": 3, "algorithm": "kd_tree"}
+    request = _request(
+        estimator="NearestNeighbors",
+        parameters=parameters,
+        operation=operation,
+    )
+    if operation == "kneighbors":
+        request["fit_input_selection"] = ["X"]
+        request["dataset"]["shape"]["train_rows"] = 32
+        request["dataset"]["shape"]["test_rows"] = 64
+    case = resolve_case(request, PROFILE)
+    suite = replace(_suite(case), policy_name=policy)
+    result = harness._benchmark_case(
+        suite,
+        case,
+        implementation_record=PACKAGE,
+        config=suite.provider_spec.configure_estimator(case),
+    )
+    settings = (
+        {"n_jobs": -1}
+        if (operation, policy) == ("kneighbors", "parallel-defaults")
+        else {}
+    )
+    assert result["outcome"]["status"] == "success"
+    assert result["parameters"]["declared"] == parameters
+    assert result["parameters"]["effective"]["algorithm"] == "kd_tree"
+    assert result["parameters"]["effective"]["n_jobs"] == settings.get(
+        "n_jobs"
+    )
+    assert (
+        result["extensions"][harness.EXTENSION]["policy_parameters"]
+        == settings
+    )
+
+
+def test_sklearn_policy_owns_parallelism(document, tmp_path):
+    document["cases"][0]["parameters"]["n_jobs"] = 2
+    with pytest.raises(
+        SuiteError, match="controlled by the scikit-learn policy"
+    ):
+        load_suite(
+            _write_suite(tmp_path, document), providers=["scikit-learn"]
+        )
+
+
+@pytest.mark.parametrize(
+    "estimator",
+    [
+        "RandomForestClassifier",
+        "RandomForestRegressor",
+        "NearestNeighbors",
+        "DBSCAN",
+    ],
+)
+def test_policy_workloads_match_across_providers(estimator):
+    suites = [
+        load_suite(SUITES / "estimators.yaml", "standard", [provider]).runs[0]
+        for provider in ("scikit-learn", "cuml", "cuml.accel", "cuml.dask")
+    ]
+    identities = []
+    for suite in suites:
+        cases = [case for case in suite.cases if case.estimator == estimator]
+        assert len(cases) == 3
+        assert all("n_jobs" not in case.parameters for case in cases)
+        identities.append({case.workload().digest() for case in cases})
+    assert all(ids == identities[0] for ids in identities)
+
+
 @pytest.mark.parametrize("distributed", [False, True])
 def test_distributed_effective_parameters_are_an_object(distributed):
     parameters = (
@@ -2618,11 +2742,9 @@ def test_distributed_effective_parameters_are_an_object(distributed):
             assert deep is False
             return parameters
 
-    prepared = harness._PreparedCase(Estimator, (), None)
-    case = resolve_case(_request(), PROFILE)
     result = {"parameters": {"effective": {}}}
-    harness._construct_estimator(
-        get_backend("cuml.dask"), prepared, case, None, result
+    harness._record_effective_parameters(
+        get_backend("cuml.dask"), Estimator(), result
     )
     expected = parameters[0] if distributed else parameters
     assert result["parameters"]["effective"] == expected
@@ -2632,7 +2754,6 @@ def test_dask_dbscan_uses_local_input(monkeypatch):
     case = resolve_case(_request(estimator="DBSCAN"), PROFILE)
     X = np.zeros((64, 8), dtype=np.float32)
     y = np.zeros(64, dtype=np.int64)
-    spec = get_provider("cuml.dask").estimator_spec(case.estimator)
     backend = get_backend("cuml.dask")
     monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
     monkeypatch.setattr(
@@ -2645,10 +2766,7 @@ def test_dask_dbscan_uses_local_input(monkeypatch):
     monkeypatch.setattr(
         backend, "prepare_inputs", lambda inputs, client: inputs
     )
-    monkeypatch.setattr(backend, "load_estimator", lambda spec: object)
-    prepared = harness._prepare_case(
-        _suite(case, provider="cuml.dask"), case, spec
-    )
+    prepared = harness._prepare_case(_suite(case, provider="cuml.dask"), case)
     assert prepared.fit_args[0] is X
     assert prepared.inference_args == ()
 
@@ -3190,16 +3308,11 @@ def test_harness_converts_selected_host_partitions(monkeypatch, inference):
         RecordingProvider(provider.backend, provider.catalog),
     )
     monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
-    monkeypatch.setattr(
-        provider.backend, "load_estimator", lambda spec: object
-    )
     prepared = harness._prepare_case(
         _suite(case),
         case,
-        provider.estimator_spec("PCA"),
         client,
     )
-    assert prepared.estimator_class is object
     assert len(preparation_calls) == 1
     assert len(preparation_calls[0]) == (3 if inference else 1)
     for actual, (_, original) in zip(preparation_calls[0], calls, strict=True):
@@ -3384,9 +3497,7 @@ def test_prepared_argument_bundles(monkeypatch, operation, scored):
         return tuple(np.asarray(value) + 10 for value in inputs)
 
     monkeypatch.setattr(provider.backend, "prepare_inputs", prepare)
-    prepared = harness._prepare_case(
-        _suite(case), case, provider.estimator_spec(case.estimator)
-    )
+    prepared = harness._prepare_case(_suite(case), case)
     assert len(batches) == 1
     assert len(converted) == 2 + (operation == "predict" or scored)
     np.testing.assert_array_equal(
@@ -3497,7 +3608,9 @@ def test_scoring_outside_timing_and_verification(monkeypatch, failure):
         assert observation["outcome"]["status"] == "failed"
         assert observation["timings"][0]["value"] == 1
         assert observation["metrics"] == []
-        run = harness._run_record(_suite(case), [])
+        suite = _suite(case)
+        configs = [suite.provider_spec.configure_estimator(case)]
+        run = harness._run_record(suite, [], configs)
         run["software"]["packages"].append(result["implementation"])
         _validate_artifact(
             {"schema_version": 2, "run": run, "results": [result]}
