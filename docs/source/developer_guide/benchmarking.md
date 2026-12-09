@@ -121,6 +121,18 @@ nonempty subset, for example:
     # ... dataset, operation, input_selection, and parameters ...
 ```
 
+### Select an execution policy
+
+Providers can define their own execution policies. Select one with
+`--policy PROVIDER=NAME` or pass a mapping of provider names to policy names
+as `policies` to `benchmark.run()`. Changing policies preserves workload IDs.
+Resuming a run requires matching policy metadata and resolved settings.
+
+The scikit-learn provider controls `n_jobs` and offers the following policies.
+
+- **`defaults`** uses scikit-learn's execution defaults.
+- **`parallel-defaults`** (default) sets `n_jobs=-1` for select estimators.
+
 ### Compare providers of the same algorithm
 
 Providers are defined in Python by associating an execution backend with an

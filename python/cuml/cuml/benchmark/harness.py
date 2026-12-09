@@ -23,7 +23,7 @@ from ._subprocess import SubprocessExited, SubprocessTimeout, run_in_subprocess
 from ._utils import _failure, _gpu_components, _jsonable, _now, atomic_write
 from .backends.base import Backend
 from .datasets import DatasetPartitions, generate_data, partition_data
-from .providers.base import EstimatorSpec, Provider
+from .providers.base import EstimatorConfiguration, Provider
 from .suite import ResolvedCase, Suite, SuiteError, Workload
 
 logger = logging.getLogger("cuml.benchmark")
@@ -32,11 +32,10 @@ METHODOLOGY = "cuml-benchmark-observations-v5"
 EXTENSION = "com.nvidia.cuml.benchmark"
 
 
-def _run_record(suite: Suite, argv: list[str]) -> dict[str, Any]:
+def _run_record(
+    suite: Suite, argv: list[str], configs: list[EstimatorConfiguration]
+) -> dict[str, Any]:
     """Collect suite, command, software, and system metadata."""
-    # TODO: Record effective BLAS/OpenMP thread counts and CPU affinity, and
-    # include them in resume compatibility checks. Otherwise a resumed run
-    # can mix results from different CPU parallelism settings.
     cpu = platform.processor() or platform.machine() or "unknown processor"
     return {
         "id": f"urn:uuid:{uuid.uuid4()}",
@@ -71,15 +70,17 @@ def _run_record(suite: Suite, argv: list[str]) -> dict[str, Any]:
                 "suite_path": str(suite.path),
                 "profile": suite.profile_name,
                 "provider": suite.provider,
+                **suite.provider_spec.run_metadata(),
                 "execution_plan": [
                     {
                         "case_label": c.label,
+                        **config.metadata,
                         "tags": list(c.tags),
                         "warmups": c.warmups,
                         "repetitions": c.repetitions,
                         "timeout_sec": c.timeout_sec,
                     }
-                    for c in suite.cases
+                    for c, config in zip(suite.cases, configs, strict=True)
                 ],
             }
         },
@@ -119,9 +120,8 @@ def _base_result(
 
 @dataclass(frozen=True)
 class _PreparedCase:
-    """Store the estimator class and inputs prepared for a case."""
+    """Store the inputs prepared for a case."""
 
-    estimator_class: type[Any]
     fit_args: tuple[Any, ...]
     inference_args: tuple[Any, ...]
 
@@ -163,12 +163,10 @@ def _prepare_selected_partitions(
 def _prepare_case(
     suite: Suite,
     case: ResolvedCase,
-    spec: EstimatorSpec,
     client: Any = None,
 ) -> _PreparedCase:
     """Partition host data, then convert and materialize only required inputs."""
     provider = suite.provider_spec
-    estimator_class = provider.backend.load_estimator(spec)
     partitions = partition_data(case, *generate_data(case))
 
     if case.lifecycle == "inference":
@@ -182,30 +180,21 @@ def _prepare_case(
         provider, case, partitions, train_roles, test_roles, client
     )
     return _PreparedCase(
-        estimator_class=estimator_class,
         fit_args=tuple(prepared["train", role] for role in train_roles),
         inference_args=tuple(prepared["test", role] for role in test_roles),
     )
 
 
-def _construct_estimator(
-    backend: Backend,
-    prepared: _PreparedCase,
-    case: ResolvedCase,
-    client: Any,
-    result: dict[str, Any],
-) -> Any:
-    """Construct a fresh estimator and record its effective parameters."""
-    estimator = backend.construct_estimator(
-        prepared.estimator_class, dict(case.parameters), client
-    )
+def _record_effective_parameters(
+    backend: Backend, estimator: Any, result: dict[str, Any]
+) -> None:
+    """Record the constructed estimator's public parameters once per case."""
     if not result["parameters"]["effective"] and hasattr(
         estimator, "get_params"
     ):
         result["parameters"]["effective"] = _jsonable(
             backend.effective_parameters(estimator)
         )
-    return estimator
 
 
 def _run_observation(
@@ -269,11 +258,11 @@ def _benchmark_case(
     client: Any = None,
     *,
     implementation_record: dict[str, Any],
+    config: EstimatorConfiguration,
     report_phase: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Run a case's warmups and measurements with failure recording."""
     backend = suite.provider_spec.backend
-    spec = suite.provider_spec.estimator_spec(case.estimator)
     result = _base_result(suite, case, implementation_record)
     phase = "preparation"
 
@@ -286,53 +275,61 @@ def _benchmark_case(
 
     try:
         set_phase("preparation")
-        prepared = _prepare_case(suite, case, spec, client)
-        is_training = case.lifecycle == "fit"
-        if not is_training:
-            set_phase("setup")
-            estimator = _construct_estimator(
-                backend, prepared, case, client, result
-            )
-            estimator.fit(*prepared.fit_args)
-            backend.synchronize()
-        observations = result["observations"]
-        for role, count in (
-            ("warmup", case.warmups),
-            ("measurement", case.repetitions),
-        ):
-            for repetition in range(count):
-                if is_training:
-                    set_phase("setup")
-                    estimator = _construct_estimator(
-                        backend, prepared, case, client, result
+        result["extensions"][EXTENSION].update(config.metadata)
+        with suite.provider_spec.prepare_estimator(
+            config, client
+        ) as make_estimator:
+            prepared = _prepare_case(suite, case, client)
+            is_training = case.lifecycle == "fit"
+            if not is_training:
+                set_phase("setup")
+                estimator = make_estimator()
+                _record_effective_parameters(backend, estimator, result)
+                estimator.fit(*prepared.fit_args)
+                backend.synchronize()
+            observations = result["observations"]
+            for role, count in (
+                ("warmup", case.warmups),
+                ("measurement", case.repetitions),
+            ):
+                for repetition in range(count):
+                    if is_training:
+                        set_phase("setup")
+                        estimator = make_estimator()
+                        _record_effective_parameters(
+                            backend, estimator, result
+                        )
+                    set_phase(
+                        "warmup" if role == "warmup" else "timed_execution"
                     )
-                set_phase("warmup" if role == "warmup" else "timed_execution")
-                observation = _run_observation(
-                    backend,
-                    suite,
-                    case,
-                    estimator,
-                    prepared,
-                    role,
-                    repetition,
-                    len(observations),
-                )
-                observations.append(observation)
-                logger.debug(
-                    "  %s %d/%d %s in %.3fs",
-                    role,
-                    repetition + 1,
-                    count,
-                    "completed"
-                    if observation["outcome"]["status"] == "success"
-                    else "failed",
-                    observation["timings"][0]["value"],
-                )
-                if observation["outcome"]["status"] == "failed":
-                    result["outcome"] = copy.deepcopy(observation["outcome"])
-                    return result
-        result["outcome"] = {"status": "success"}
-        return result
+                    observation = _run_observation(
+                        backend,
+                        suite,
+                        case,
+                        estimator,
+                        prepared,
+                        role,
+                        repetition,
+                        len(observations),
+                    )
+                    observations.append(observation)
+                    logger.debug(
+                        "  %s %d/%d %s in %.3fs",
+                        role,
+                        repetition + 1,
+                        count,
+                        "completed"
+                        if observation["outcome"]["status"] == "success"
+                        else "failed",
+                        observation["timings"][0]["value"],
+                    )
+                    if observation["outcome"]["status"] == "failed":
+                        result["outcome"] = copy.deepcopy(
+                            observation["outcome"]
+                        )
+                        return result
+            result["outcome"] = {"status": "success"}
+            return result
     except Exception as exc:
         _record_case_failure(result, exc, phase)
         return result
@@ -342,12 +339,17 @@ def _run_case(
     suite: Suite,
     case: ResolvedCase,
     implementation_record: dict[str, Any],
+    config: EstimatorConfiguration,
     client: Any = None,
 ) -> dict[str, Any]:
     """Execute a case with optional subprocess timeout enforcement."""
     if case.timeout_sec is None:
         return _benchmark_case(
-            suite, case, client, implementation_record=implementation_record
+            suite,
+            case,
+            client,
+            implementation_record=implementation_record,
+            config=config,
         )
     phase = "process_startup"
 
@@ -360,7 +362,10 @@ def _run_case(
         return run_in_subprocess(
             _benchmark_case,
             args=(suite, case),
-            kwargs={"implementation_record": implementation_record},
+            kwargs={
+                "implementation_record": implementation_record,
+                "config": config,
+            },
             timeout=case.timeout_sec,
             report_phase=report_phase,
         )
@@ -500,9 +505,11 @@ def run_suite(
         raise SuiteError(
             f"results already exist at {output}; use --resume or a new output path"
         )
+    provider = suite.provider_spec
+    configs = [provider.configure_estimator(case) for case in suite.cases]
     artifact = {
         "schema_version": 2,
-        "run": _run_record(suite, list(argv or sys.argv)),
+        "run": _run_record(suite, list(argv or sys.argv), configs),
         "results": [],
     }
     package_records = {
@@ -530,8 +537,8 @@ def run_suite(
         total,
     )
     with suite.provider_spec.backend.runtime(suite) as client:
-        for index, (case, case_id) in enumerate(
-            zip(suite.cases, case_ids), start=1
+        for index, (case, case_id, config) in enumerate(
+            zip(suite.cases, case_ids, configs, strict=True), start=1
         ):
             if case_id in successful:
                 logger.info(
@@ -559,6 +566,7 @@ def run_suite(
                     suite,
                     case,
                     package_records[package],
+                    config,
                     client,
                 )
             except KeyboardInterrupt as exc:

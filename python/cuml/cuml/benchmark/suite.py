@@ -345,11 +345,12 @@ class Suite:
     provider: str
     profile_name: str
     cases: tuple[ResolvedCase, ...]
+    policy_name: str | None = None
 
     @property
     def provider_spec(self) -> Provider:
         """Resolve this run's Python-defined provider."""
-        return get_provider(self.provider)
+        return get_provider(self.provider).configure(self.policy_name)
 
 
 @dataclass(frozen=True)
@@ -376,6 +377,7 @@ def load_suite(
     path: str | Path,
     profile: str | None = None,
     providers: list[str] | None = None,
+    policies: Mapping[str, str] | None = None,
 ) -> SuitePlan:
     """Load and validate a suite manifest for the selected profile.
 
@@ -387,6 +389,8 @@ def load_suite(
         Profile name; defaults to standard.
     providers : list of str, optional
         Subset of declared providers; defaults to all in manifest order.
+    policies : mapping, optional
+        Policy name for each provider to configure.
     """
     suite_path = Path(path).resolve()
     manifest = _load_suite_document(suite_path)
@@ -399,6 +403,19 @@ def load_suite(
             "selection must be a nonempty subset of suite providers"
         )
     selected = [name for name in declared if name in selected]
+    policies = dict(policies or {})
+    for provider in policies.keys() - set(selected):
+        raise SuiteError(
+            f"policy specified for unselected provider {provider!r}"
+        )
+    configured = {}
+    for provider in selected:
+        try:
+            configured[provider] = get_provider(provider).configure(
+                policies.get(provider)
+            )
+        except ValueError as exc:
+            raise SuiteError(f"{provider}: {exc}") from exc
     profile_name = profile or "standard"
     if profile_name not in manifest.profiles:
         available = ", ".join(sorted(manifest.profiles))
@@ -423,11 +440,15 @@ def load_suite(
         for provider in selected:
             if provider not in applicable:
                 continue
-            provider_spec = get_provider(provider)
+            provider_spec = configured[provider]
             if case.estimator not in provider_spec.catalog:
                 raise SuiteError(
                     f"{where}: estimator {case.estimator!r} is incompatible with {provider!r}"
                 )
+            try:
+                provider_spec.validate_case(case)
+            except ValueError as exc:
+                raise SuiteError(f"{where}: {exc}") from exc
             case_id = case.workload_id()
             if case_id in seen[provider]:
                 raise SuiteError(
@@ -440,7 +461,8 @@ def load_suite(
         if not cases:
             raise SuiteError(f"provider {provider!r} has no applicable cases")
         try:
-            get_provider(provider).backend.validate_profile(
+            provider_spec = configured[provider]
+            provider_spec.backend.validate_profile(
                 profile_name, profile_data.warmups
             )
         except SuiteError as exc:
@@ -454,6 +476,7 @@ def load_suite(
                 provider,
                 profile_name,
                 tuple(cases),
+                provider_spec.policy_name,
             )
         )
     return SuitePlan(suite_path, manifest.name, profile_name, tuple(runs))
@@ -495,6 +518,7 @@ def load_suite_reference(
     reference: str | Path,
     profile: str | None = None,
     providers: list[str] | None = None,
+    policies: Mapping[str, str] | None = None,
 ) -> SuitePlan:
     """Load a built-in suite or manifest for the selected profile.
 
@@ -506,9 +530,11 @@ def load_suite_reference(
         Profile name; defaults to standard.
     providers : list of str, optional
         Subset of declared providers; defaults to all in manifest order.
+    policies : mapping, optional
+        Policy name for each provider to configure.
     """
     with _suite_reference_path(reference) as (suite_path, builtin_name):
-        suite = load_suite(suite_path, profile, providers)
+        suite = load_suite(suite_path, profile, providers, policies)
     if builtin_name is not None:
         path = f"builtin:{builtin_name}"
         return replace(

@@ -465,7 +465,7 @@ cases:
 
   - estimator: NearestNeighbors
     tags: [thin]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
@@ -481,27 +481,8 @@ cases:
       n_neighbors: 64
 
   - estimator: NearestNeighbors
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        train_rows: 720000
-        test_rows: 80000
-        features: 16
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-      algorithm: brute
-      n_jobs: -1
-
-  - estimator: NearestNeighbors
     tags: [balanced]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
@@ -517,27 +498,8 @@ cases:
       n_neighbors: 64
 
   - estimator: NearestNeighbors
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        train_rows: 450000
-        test_rows: 50000
-        features: 128
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-      algorithm: brute
-      n_jobs: -1
-
-  - estimator: NearestNeighbors
     tags: [wide]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
@@ -551,25 +513,6 @@ cases:
     fit_input_selection: [X]
     parameters:
       n_neighbors: 64
-
-  - estimator: NearestNeighbors
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        train_rows: 144000
-        test_rows: 16000
-        features: 512
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-      algorithm: brute
-      n_jobs: -1
 
   - estimator: PCA
     tags: [thin]
@@ -1017,7 +960,7 @@ cases:
 
   - estimator: RandomForestClassifier
     tags: [thin]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: classification
       shape:
@@ -1037,30 +980,8 @@ cases:
       n_estimators: 20
 
   - estimator: RandomForestClassifier
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        train_rows: 2970000
-        features: 16
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestClassifier
     tags: [balanced]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: classification
       shape:
@@ -1080,30 +1001,8 @@ cases:
       n_estimators: 20
 
   - estimator: RandomForestClassifier
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        train_rows: 720000
-        features: 128
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestClassifier
     tags: [wide]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: classification
       shape:
@@ -1122,31 +1021,9 @@ cases:
     parameters:
       n_estimators: 20
 
-  - estimator: RandomForestClassifier
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        train_rows: 180000
-        features: 512
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
   - estimator: RandomForestRegressor
     tags: [thin]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: regression
       shape:
@@ -1158,22 +1035,8 @@ cases:
       n_estimators: 20
 
   - estimator: RandomForestRegressor
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        train_rows: 450000
-        features: 16
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestRegressor
     tags: [balanced]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: regression
       shape:
@@ -1185,22 +1048,8 @@ cases:
       n_estimators: 20
 
   - estimator: RandomForestRegressor
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        train_rows: 112500
-        features: 128
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestRegressor
     tags: [wide]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: regression
       shape:
@@ -1210,20 +1059,6 @@ cases:
     input_selection: [X, y]
     parameters:
       n_estimators: 20
-
-  - estimator: RandomForestRegressor
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        train_rows: 27000
-        features: 512
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
 
   - estimator: SVC
     tags: [thin]
@@ -1425,7 +1260,7 @@ cases:
 
   - estimator: DBSCAN
     tags: [thin]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
@@ -1440,25 +1275,8 @@ cases:
       min_samples: 2
 
   - estimator: DBSCAN
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        train_rows: 225000
-        features: 16
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-      algorithm: brute
-
-  - estimator: DBSCAN
     tags: [balanced]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
@@ -1473,25 +1291,8 @@ cases:
       min_samples: 2
 
   - estimator: DBSCAN
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        train_rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-      algorithm: brute
-
-  - estimator: DBSCAN
     tags: [wide]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
@@ -1504,23 +1305,6 @@ cases:
     parameters:
       eps: 3
       min_samples: 2
-
-  - estimator: DBSCAN
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        train_rows: 270000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-      algorithm: brute
 
   - estimator: KNeighborsClassifier
     tags: [thin]
