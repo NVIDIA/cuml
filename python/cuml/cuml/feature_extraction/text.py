@@ -48,7 +48,7 @@ def _check_vocabulary(vocab):
         vocab = cudf.Series(vocab.keys(), index=vocab.values())
         if not vocab.index.is_unique:
             raise ValueError("Vocabulary contains repeated indices.")
-        vocab.sort_index(inplace=True)
+        vocab = vocab.sort_index()
         missing = cudf.RangeIndex(len(vocab)).difference(vocab.index)
         if len(missing):
             raise ValueError(

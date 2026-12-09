@@ -132,7 +132,7 @@ def test_default_tokenizer(lowercase, preprocessor):
 
 
 def test_countvectorizer_custom_vocabulary():
-    vocab = {"pizza": 0, "beer": 1}
+    vocab = {"beer": 1, "pizza": 0}
 
     ref = SkCountVect(vocabulary=vocab).fit_transform(DOCS)
     X = CountVectorizer(vocabulary=vocab).fit_transform(DOCS)
