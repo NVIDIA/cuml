@@ -549,8 +549,6 @@ dependencies:
           - ipykernel
           - nbsphinx
           - &onnxruntime onnxruntime
-          # Focused Sphinx extension tests run before the documentation build.
-          - pytest
           # used by docs/source/conf.py to render supported_versions.rst
           - pyyaml
           - recommonmark

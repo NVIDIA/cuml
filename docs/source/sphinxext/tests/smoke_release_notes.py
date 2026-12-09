@@ -6,9 +6,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
-def test_dirhtml_rebuilds_release_notes_when_changelog_changes(tmp_path):
+def check_incremental_build(tmp_path: Path) -> None:
     source = tmp_path / "docs" / "source"
     extensions = source / "sphinxext"
     extensions.mkdir(parents=True)
@@ -54,3 +55,8 @@ def test_dirhtml_rebuilds_release_notes_when_changelog_changes(tmp_path):
     os.utime(changelog, (modified, modified))
     subprocess.run(build, check=True)
     assert "New release entry." in page.read_text(encoding="utf-8")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as tmp:
+        check_incremental_build(Path(tmp))
