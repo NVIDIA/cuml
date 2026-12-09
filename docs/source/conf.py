@@ -252,8 +252,8 @@ html_theme = "nvidia_sphinx_theme"
 # Pin them so the sphinx-llm Markdown build sees the same env-affecting config
 # and reuses the HTML build's doctrees instead of re-reading (and re-executing
 # every notebook).
-toc_object_entries_show_parents = "hide"
-maximum_signature_line_length = 70
+# toc_object_entries_show_parents = "hide"
+# maximum_signature_line_length = 70
 
 # Theme options are theme-specific and customize the look and feel of a theme
 # further.  For a list of options available for each theme, see the
