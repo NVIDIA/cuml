@@ -24,6 +24,7 @@ from ._utils import _failure, _gpu_components, _jsonable, _now, atomic_write
 from .backends.base import Backend
 from .datasets import DatasetPartitions, generate_data, partition_data
 from .providers.base import EstimatorConfiguration, Provider
+from .scoring import SCORERS, ScoringContext, score
 from .suite import ResolvedCase, Suite, SuiteError, Workload
 
 logger = logging.getLogger("cuml.benchmark")
@@ -79,6 +80,11 @@ def _run_record(
                         "warmups": c.warmups,
                         "repetitions": c.repetitions,
                         "timeout_sec": c.timeout_sec,
+                        **(
+                            {"scoring": c.scoring.descriptor()}
+                            if c.scoring
+                            else {}
+                        ),
                     }
                     for c, config in zip(suite.cases, configs, strict=True)
                 ],
@@ -111,6 +117,11 @@ def _base_result(
                 "timeout_sec": case.timeout_sec,
                 "resolved_dataset_parameters": dict(case.dataset_parameters),
                 "tags": list(case.tags),
+                **(
+                    {"scoring": case.scoring.descriptor()}
+                    if case.scoring
+                    else {}
+                ),
             }
         },
     }
@@ -119,11 +130,20 @@ def _base_result(
 
 
 @dataclass(frozen=True)
+class _ScoringInputs:
+    """Held-out features prepared by the provider and targets kept on the host."""
+
+    X: Any
+    y_host: Any
+
+
+@dataclass(frozen=True)
 class _PreparedCase:
     """Store the inputs prepared for a case."""
 
     fit_args: tuple[Any, ...]
     inference_args: tuple[Any, ...]
+    scoring_inputs: _ScoringInputs | None = None
 
 
 def _prepare_selected_partitions(
@@ -169,19 +189,33 @@ def _prepare_case(
     provider = suite.provider_spec
     partitions = partition_data(case, *generate_data(case))
 
-    if case.lifecycle == "inference":
+    inference = case.lifecycle == "inference"
+    if inference:
         train_roles = case.fit_input_selection
         test_roles = case.input_selection
     else:
         train_roles = case.input_selection
-        test_roles = ()
+        test_roles = (
+            SCORERS[case.scoring.name].input_selection if case.scoring else ()
+        )
 
     prepared = _prepare_selected_partitions(
         provider, case, partitions, train_roles, test_roles, client
     )
     return _PreparedCase(
         fit_args=tuple(prepared["train", role] for role in train_roles),
-        inference_args=tuple(prepared["test", role] for role in test_roles),
+        inference_args=(
+            tuple(prepared["test", role] for role in test_roles)
+            if inference
+            else ()
+        ),
+        scoring_inputs=(
+            _ScoringInputs(
+                X=prepared["test", "X"], y_host=partitions.test["y"]
+            )
+            if case.scoring
+            else None
+        ),
     )
 
 
@@ -206,8 +240,8 @@ def _run_observation(
     role: str,
     repetition: int,
     sequence: int,
-) -> dict[str, Any]:
-    """Measure one synchronized operation and record verification results."""
+) -> tuple[dict[str, Any], Any]:
+    """Measure an operation and return its observation and output for scoring."""
     with backend.instrumentation(suite, role, repetition) as verification:
         backend.synchronize()
         start = time.perf_counter()
@@ -219,7 +253,7 @@ def _run_observation(
         output = getattr(estimator, case.operation)(*args)
         backend.synchronize(output)
         elapsed = time.perf_counter() - start
-    return {
+    observation = {
         "id": f"{role}-{repetition}",
         "sequence": sequence,
         "role": role,
@@ -230,6 +264,7 @@ def _run_observation(
         "metrics": [],
         "extensions": dict(verification.extensions),
     }
+    return observation, output
 
 
 def _record_case_failure(
@@ -302,7 +337,7 @@ def _benchmark_case(
                     set_phase(
                         "warmup" if role == "warmup" else "timed_execution"
                     )
-                    observation = _run_observation(
+                    observation, output = _run_observation(
                         backend,
                         suite,
                         case,
@@ -328,6 +363,31 @@ def _benchmark_case(
                             observation["outcome"]
                         )
                         return result
+                    if role == "measurement" and case.scoring is not None:
+                        set_phase("scoring")
+                        try:
+                            metrics = score(
+                                case.scoring,
+                                ScoringContext(
+                                    estimator=estimator,
+                                    output=output,
+                                    X=prepared.scoring_inputs.X,
+                                    y=prepared.scoring_inputs.y_host,
+                                    operation=case.operation,
+                                ),
+                            )
+                            backend.synchronize()
+                            observation["metrics"] = metrics
+                        except Exception as exc:
+                            error = _failure(exc, "scoring")
+                            observation["outcome"] = error
+                            observation["extensions"].setdefault(
+                                EXTENSION, {}
+                            )["traceback"] = traceback.format_exc()
+                            result["outcome"] = copy.deepcopy(error)
+                            return result
+                    # Do not retain outputs across repetitions (especially on GPU).
+                    del output
             result["outcome"] = {"status": "success"}
             return result
     except Exception as exc:
