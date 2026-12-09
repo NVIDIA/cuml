@@ -27,6 +27,7 @@
 
 #include <cub/block/block_scan.cuh>
 #include <cuda/std/functional>
+#include <thrust/reduce.h>
 #include <thrust/transform_reduce.h>
 
 #include <algorithm>
@@ -250,6 +251,8 @@ struct Builder {
   std::int64_t* column_samples;
   /** temporary row IDs for row-wise out-of-place partitioning */
   std::int64_t* partition_row_ids;
+  /** temporary bootstrap draw counts, partitioned alongside the row IDs */
+  rmm::device_uvector<std::int64_t> partition_multiplicities;
   /** rmm device workspace buffer */
   rmm::device_uvector<char> d_buff;
   /** pinned host buffer to store the trained nodes */
@@ -270,7 +273,8 @@ struct Builder {
           rmm::device_uvector<std::int64_t>* row_ids,
           int n_outputs,
           const QuantilesT& q,
-          bool row_major = false)
+          bool row_major                                              = false,
+          rmm::device_uvector<std::int64_t>* bootstrap_multiplicities = nullptr)
     : handle(handle),
       builder_stream(s),
       treeid(treeid),
@@ -286,8 +290,11 @@ struct Builder {
               ML::narrow_cast<std::int64_t>(row_ids->size()),
               std::max(std::int64_t{1}, std::int64_t(params.max_features * n_cols)),
               row_ids->data(),
-              n_outputs},
+              n_outputs,
+              bootstrap_multiplicities == nullptr ? nullptr : bootstrap_multiplicities->data()},
       quantiles(q),
+      partition_multiplicities(bootstrap_multiplicities == nullptr ? 0 : row_ids->size(),
+                               builder_stream),
       d_buff(0, builder_stream),
       distributed(raft::resource::comms_initialized(handle) && handle.get_comms().get_size() > 1)
   {
@@ -443,14 +450,24 @@ struct Builder {
     // Total training weight across all ranks for this tree.
     auto root_weight = static_cast<double>(global_sampled_rows);
     if constexpr (ObjectiveT::weighted) {
-      auto weights      = dataset.sample_weight;
-      auto local_weight = thrust::transform_reduce(
-        rmm::exec_policy(builder_stream),
-        dataset.row_ids,
-        dataset.row_ids + dataset.n_sampled_rows,
-        [weights] __device__(std::int64_t row) -> double { return weights[row]; },
-        0.0,
-        cuda::std::plus{});
+      double local_weight = 0.0;
+      if (dataset.n_sampled_rows != 0) {
+        if (auto counts = dataset.bootstrap_multiplicities; counts != nullptr) {
+          local_weight = static_cast<double>(thrust::reduce(rmm::exec_policy(builder_stream),
+                                                            counts,
+                                                            counts + dataset.n_sampled_rows,
+                                                            std::int64_t{0}));
+        } else {
+          auto weights = dataset.sample_weight;
+          local_weight = thrust::transform_reduce(
+            rmm::exec_policy(builder_stream),
+            dataset.row_ids,
+            dataset.row_ids + dataset.n_sampled_rows,
+            [weights] __device__(std::int64_t row) -> double { return weights[row]; },
+            0.0,
+            cuda::std::plus{});
+        }
+      }
       root_weight = globalSum(local_weight);
     }
 
@@ -592,6 +609,7 @@ struct Builder {
                                                       n_partition_blocks,
                                                       work_items.size(),
                                                       partition_row_ids,
+                                                      partition_multiplicities.data(),
                                                       builder_stream);
     RAFT_CUDA_TRY(cudaPeekAtLastError());
     raft::common::nvtx::pop_range();

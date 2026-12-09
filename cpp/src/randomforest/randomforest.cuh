@@ -29,6 +29,7 @@
 #include <thrust/scan.h>
 #include <thrust/scatter.h>
 #include <thrust/sequence.h>
+#include <thrust/sort.h>
 
 #include <decisiontree/batched-levelalgo/quantiles.cuh>
 #include <decisiontree/decisiontree.cuh>
@@ -104,6 +105,10 @@ class RowSampler {
     for (int i = 0; i < n_streams; i++) {
       auto stream = handle.get_stream_from_stream_pool(i);
       selected_rows_.emplace_back(0, stream);
+      if (bootstrap_) {
+        bootstrap_draws_.emplace_back(0, stream);
+        bootstrap_multiplicities_.emplace_back(0, stream);
+      }
       if (use_weighted_bootstrap()) { weighted_draw_scratch_.emplace_back(0, stream); }
     }
   }
@@ -115,23 +120,19 @@ class RowSampler {
   {
     raft::common::nvtx::range fun_scope("bootstrapping row IDs @randomforest.cuh");
 
-    auto& selected_rows            = selected_rows_[stream_id];
-    std::int64_t tree_sample_count = n_sampled_rows_;
-    if (use_weighted_bootstrap()) {
-      tree_sample_count           = compute_rank_sample_counts(tree_id, stream);
-      auto tree_sample_count_size = ML::narrow_cast<std::size_t>(tree_sample_count);
-      selected_rows.resize(tree_sample_count_size, stream);
-      weighted_draw_scratch_[stream_id].resize(tree_sample_count_size, stream);
-    } else {
-      auto tree_sample_count_size = ML::narrow_cast<std::size_t>(tree_sample_count);
-      selected_rows.resize(tree_sample_count_size, stream);
-    }
+    auto& selected_rows = selected_rows_[stream_id];
+    auto tree_sample_count =
+      use_weighted_bootstrap() ? compute_rank_sample_counts(tree_id, stream) : n_sampled_rows_;
 
     if (n_rows_ == 0 || tree_sample_count == 0) {
       selected_rows.resize(0, stream);
+      if (bootstrap_) { bootstrap_multiplicities_[stream_id].resize(0, stream); }
       store_bootstrap_mask(tree_id, selected_rows, stream);
       return selected_rows;
     }
+
+    auto& draws = bootstrap_ ? bootstrap_draws_[stream_id] : selected_rows;
+    draws.resize(ML::narrow_cast<std::size_t>(tree_sample_count), stream);
 
     raft::resources stream_resources;
     raft::resource::set_cuda_stream(stream_resources, stream);
@@ -150,6 +151,7 @@ class RowSampler {
     if (use_weighted_bootstrap()) {
       // Draw bootstrap rows according to sample weights.
       auto& weighted_draw_scratch = weighted_draw_scratch_[stream_id];
+      weighted_draw_scratch.resize(draws.size(), stream);
       raft::random::uniform<double>(stream_resources,
                                     rng_state,
                                     weighted_draw_scratch.data(),
@@ -161,14 +163,13 @@ class RowSampler {
                           sample_weight_cdf_.data() + n_rows_,
                           weighted_draw_scratch.begin(),
                           weighted_draw_scratch.end(),
-                          selected_rows.begin());
+                          draws.begin());
     } else if (bootstrap_) {
       // Draw bootstrap rows uniformly when there are no sample weights.
       raft::random::uniformInt<std::int64_t>(
-        stream_resources, rng_state, selected_rows.data(), selected_rows.size(), 0, n_rows_);
+        stream_resources, rng_state, draws.data(), draws.size(), 0, n_rows_);
     } else if (sample_weight_ != nullptr) {
       // Remove zero-weight rows from the non-bootstrap row set.
-      selected_rows.resize(ML::narrow_cast<std::size_t>(n_sampled_rows_), stream);
       auto rows_begin        = thrust::make_counting_iterator<std::int64_t>(0);
       auto selected_rows_end = thrust::copy_if(rmm::exec_policy(stream),
                                                rows_begin,
@@ -181,8 +182,23 @@ class RowSampler {
              "sample_weight values must contain at least one positive value");
       selected_rows.resize(n_selected, stream);
     } else {
-      selected_rows.resize(ML::narrow_cast<std::size_t>(n_sampled_rows_), stream);
       thrust::sequence(rmm::exec_policy_nosync(stream), selected_rows.begin(), selected_rows.end());
+    }
+
+    if (bootstrap_) {
+      auto& multiplicities = bootstrap_multiplicities_[stream_id];
+      auto max_unique_rows = ML::narrow_cast<std::size_t>(std::min(n_rows_, tree_sample_count));
+      selected_rows.resize(max_unique_rows, stream);
+      multiplicities.resize(max_unique_rows, stream);
+      thrust::sort(rmm::exec_policy_nosync(stream), draws.begin(), draws.end());
+      auto ends = thrust::reduce_by_key(rmm::exec_policy(stream),
+                                        draws.begin(),
+                                        draws.end(),
+                                        thrust::make_constant_iterator(std::int64_t{1}),
+                                        selected_rows.begin(),
+                                        multiplicities.begin());
+      selected_rows.resize(ends.first - selected_rows.begin(), stream);
+      multiplicities.resize(ends.second - multiplicities.begin(), stream);
     }
 
     store_bootstrap_mask(tree_id, selected_rows, stream);
@@ -191,6 +207,11 @@ class RowSampler {
 
   // Use sample weights in impurity / objective calculation only when bootstrapping is not enabled.
   const double* tree_sample_weight() const { return bootstrap_ ? nullptr : sample_weight_; }
+
+  rmm::device_uvector<std::int64_t>* bootstrap_multiplicities(int stream_id)
+  {
+    return bootstrap_ ? &bootstrap_multiplicities_[stream_id] : nullptr;
+  }
 
  private:
   static constexpr std::uint32_t kLocalSamplingRngTag  = 0x4c4f4341;
@@ -383,6 +404,8 @@ class RowSampler {
   std::vector<double> rank_sample_weight_sums_;
   rmm::device_uvector<double> sample_weight_cdf_;
   std::deque<rmm::device_uvector<std::int64_t>> selected_rows_;
+  std::deque<rmm::device_uvector<std::int64_t>> bootstrap_draws_;
+  std::deque<rmm::device_uvector<std::int64_t>> bootstrap_multiplicities_;
   std::deque<rmm::device_uvector<double>> weighted_draw_scratch_;
 };
 }  // namespace detail
@@ -544,7 +567,8 @@ class RandomForest {
                                                quantiles,
                                                i,
                                                row_sampler.tree_sample_weight(),
-                                               input_row_major);
+                                               input_row_major,
+                                               row_sampler.bootstrap_multiplicities(stream_id));
     }
     // Cleanup
     handle.sync_stream_pool();
