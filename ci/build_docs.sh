@@ -43,7 +43,7 @@ rapids-logger "Build the combined Python and C++ Sphinx documentation"
 pushd docs
 # Read and write in parallel: executing the notebooks dominates the build.
 # -j 8 replicates cudf case
-sphinx-build -b dirhtml ./source _html -W -j 8
+sphinx-build -b dirhtml ./source _html -W #-j 8
 mkdir -p "${RAPIDS_DOCS_DIR}/cuml/html"
 mv _html/* "${RAPIDS_DOCS_DIR}/cuml/html"
 popd
