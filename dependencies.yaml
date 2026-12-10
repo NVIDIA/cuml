@@ -111,6 +111,21 @@ files:
       - py_version
       - test_python
       - test_python_xgboost
+  test_python_accel_umap:
+    output: none
+    includes:
+      - cuda_version
+      - depends_on_cuml
+      - depends_on_cupy
+      - depends_on_libcuml
+      - depends_on_nvforest
+      - depends_on_numba_cuda
+      - depends_on_numba_cuda_mlir
+      - py_version
+      - test_python
+      - test_python_xgboost
+      # UMAP's matching-metric reference tests reject sklearn 1.10.
+      - sklearn_pre_110
   test_python_accel_sklearn:
     output: none
     includes:
@@ -539,6 +554,13 @@ dependencies:
             packages:
               - *ctk_cu13
               - *nvjitlink_cu13
+  # Remove once UMAP's reference tests support sklearn 1.10.
+  # Keep this out of shared runtime, test, and development dependencies.
+  sklearn_pre_110:
+    common:
+      - output_types: [conda, requirements, constraints]
+        packages:
+          - scikit-learn<1.10
   docs:
     common:
       - output_types: [conda, requirements, constraints]
