@@ -12,6 +12,8 @@ import dask_cudf
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
+from packaging.version import Version
 from scipy.sparse import csr_matrix
 from sklearn.datasets import make_classification
 from sklearn.linear_model import LogisticRegression as skLR
@@ -19,6 +21,57 @@ from sklearn.metrics import accuracy_score
 
 from cuml.dask.common import utils as dask_utils
 from cuml.testing.utils import array_equal
+
+
+def _sklearn_regularization_params(penalty="l2", C=1.0, l1_ratio=None):
+    if Version(sklearn.__version__) < Version("1.8.0.dev0"):
+        return {"penalty": penalty, "C": C, "l1_ratio": l1_ratio}
+
+    # sklearn 1.8 replaced penalty with l1_ratio and C=inf for no penalty.
+    if penalty is None:
+        C = np.inf
+    l1_ratio = {None: 0.0, "l2": 0.0, "l1": 1.0}.get(penalty, l1_ratio)
+
+    # sklearn 1.10 replaced C with alpha, with the same loss normalization.
+    strength = (
+        {"alpha": 1.0 / C}
+        if Version(sklearn.__version__) >= Version("1.10.0.dev0")
+        else {"C": C}
+    )
+    return {"l1_ratio": l1_ratio, **strength}
+
+
+@pytest.mark.parametrize(
+    "version", ["1.6.1", "1.7.2", "1.8.0", "1.9.1", "1.10.0"]
+)
+@pytest.mark.parametrize("C", [1.0, 2.0, 20.0])
+@pytest.mark.parametrize(
+    "penalty,l1_ratio,expected_ratio",
+    [
+        (None, None, 0.0),
+        ("l2", None, 0.0),
+        ("l1", None, 1.0),
+        ("elasticnet", 0.2, 0.2),
+        ("elasticnet", 0.8, 0.8),
+    ],
+)
+def test_sklearn_regularization_params(
+    monkeypatch, version, C, penalty, l1_ratio, expected_ratio
+):
+    monkeypatch.setattr(sklearn, "__version__", version)
+    params = _sklearn_regularization_params(penalty, C, l1_ratio)
+    if Version(version) < Version("1.8"):
+        assert params == {"penalty": penalty, "C": C, "l1_ratio": l1_ratio}
+    elif Version(version) < Version("1.10"):
+        assert params == {
+            "C": np.inf if penalty is None else C,
+            "l1_ratio": expected_ratio,
+        }
+    else:
+        assert params == {
+            "alpha": 0.0 if penalty is None else 1.0 / C,
+            "l1_ratio": expected_ratio,
+        }
 
 
 @contextmanager
@@ -230,9 +283,7 @@ def _test_lbfgs(
     sk_model = skLR(
         solver=sk_solver,
         fit_intercept=fit_intercept,
-        penalty=penalty,
-        l1_ratio=l1_ratio,
-        C=C,
+        **_sklearn_regularization_params(penalty, C, l1_ratio),
     )
     with ignore_deprecated_lbfgs_params_warning():
         sk_model.fit(X, y)
@@ -502,7 +553,7 @@ def test_sparse_nlp20news(dtype, sparse_text_dataset, client):
 
     from sklearn.linear_model import LogisticRegression as CPULR
 
-    cpu = CPULR(C=20.0, solver="saga")
+    cpu = CPULR(solver="saga", **_sklearn_regularization_params(C=20.0))
     cpu.fit(X_train, y_train)
     cpu_preds = cpu.predict(X_test)
     cpu_score = accuracy_score(y_test, cpu_preds.tolist())
@@ -700,9 +751,7 @@ def test_standardization_on_scaled_dataset(
     cpu = CPULR(
         solver=sk_solver,
         fit_intercept=fit_intercept,
-        penalty=penalty,
-        l1_ratio=l1_ratio,
-        C=C,
+        **_sklearn_regularization_params(penalty, C, l1_ratio),
     )
     with ignore_deprecated_lbfgs_params_warning():
         cpu.fit(X_train_scaled, y_train)
