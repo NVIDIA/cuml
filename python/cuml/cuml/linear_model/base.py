@@ -337,7 +337,7 @@ def fit_least_squares(
         if rthresh is None:
             thresh = X.dtype.type(1e-15)
         else:
-            thresh = X.dtype.type(s.max().item() * 1e-6)
+            thresh = X.dtype.type(s.max().item() * rthresh)
             if thresh <= 0:
                 thresh = X.dtype.type(1e-15)
         if alpha is None or (alpha == 0).all():
