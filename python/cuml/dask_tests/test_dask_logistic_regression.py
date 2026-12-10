@@ -12,6 +12,8 @@ import dask_cudf
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
+from packaging.version import Version
 from scipy.sparse import csr_matrix
 from sklearn.datasets import make_classification
 from sklearn.linear_model import LogisticRegression as skLR
@@ -19,6 +21,27 @@ from sklearn.metrics import accuracy_score
 
 from cuml.dask.common import utils as dask_utils
 from cuml.testing.utils import array_equal
+
+SKLEARN_110 = Version(sklearn.__version__) >= Version("1.10.0.dev0")
+
+
+def make_sklearn_lr(cls, *, penalty, l1_ratio, C, **kwargs):
+    """Build a scikit-learn ``LogisticRegression`` matching a cuML ``penalty``.
+
+    scikit-learn 1.10 removed ``penalty`` and deprecated ``C`` in favor of
+    ``alpha=1/C``. The penalty is now encoded by ``l1_ratio`` (0 for L2, 1 for
+    L1) and ``alpha`` (0 for no penalty).
+    """
+    if not SKLEARN_110:
+        return cls(penalty=penalty, l1_ratio=l1_ratio, C=C, **kwargs)
+
+    if penalty is None:
+        return cls(alpha=0.0, l1_ratio=0.0, **kwargs)
+    if penalty == "l2":
+        l1_ratio = 0.0
+    elif penalty == "l1":
+        l1_ratio = 1.0
+    return cls(alpha=1.0 / C, l1_ratio=l1_ratio, **kwargs)
 
 
 @contextmanager
@@ -227,7 +250,8 @@ def _test_lbfgs(
     else:
         raise ValueError(f"unexpected penalty {penalty}")
 
-    sk_model = skLR(
+    sk_model = make_sklearn_lr(
+        skLR,
         solver=sk_solver,
         fit_intercept=fit_intercept,
         penalty=penalty,
@@ -502,7 +526,9 @@ def test_sparse_nlp20news(dtype, sparse_text_dataset, client):
 
     from sklearn.linear_model import LogisticRegression as CPULR
 
-    cpu = CPULR(C=20.0, solver="saga")
+    cpu = make_sklearn_lr(
+        CPULR, penalty="l2", l1_ratio=None, C=20.0, solver="saga"
+    )
     cpu.fit(X_train, y_train)
     cpu_preds = cpu.predict(X_test)
     cpu_score = accuracy_score(y_test, cpu_preds.tolist())
@@ -697,7 +723,8 @@ def test_standardization_on_scaled_dataset(
     )
 
     sk_solver = "lbfgs" if penalty == "l2" or penalty is None else "saga"
-    cpu = CPULR(
+    cpu = make_sklearn_lr(
+        CPULR,
         solver=sk_solver,
         fit_intercept=fit_intercept,
         penalty=penalty,
