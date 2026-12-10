@@ -1,8 +1,13 @@
 # cuML Benchmark Suite
 
-Use `python -m cuml.benchmark` to run estimator workloads and save warmup and
-measurement observations in JSON. A YAML suite defines shared workloads, their
-supported providers, and execution profiles.
+Use `python -m cuml.benchmark run` to run estimator workloads and save warmup
+and measurement observations in JSON. A YAML suite defines shared workloads,
+their supported providers, and execution profiles.
+
+The CLI provides `run` and `compare` subcommands. Existing invocations without
+a subcommand still default to `run`, including calls with no arguments.
+Use `--help` to list commands, `run --help` for benchmark options, and
+`compare --help` for artifact comparison options.
 
 ## Run a suite
 
@@ -13,11 +18,11 @@ and enough host/device memory. Suite loading requires msgspec with YAML support
 
 ```bash
 # Compare the cuML and scikit-learn providers at reduced workload sizes.
-python -m cuml.benchmark --suite estimators --profile smoke \
+python -m cuml.benchmark run --suite estimators --profile smoke \
   --provider cuml --provider scikit-learn --output comparison
 
 # Run the cuml.accel provider with per-repetition logging.
-python -m cuml.benchmark --suite estimators --profile smoke \
+python -m cuml.benchmark run --suite estimators --profile smoke \
   --provider cuml.accel --output accelerated -v
 ```
 
@@ -241,7 +246,7 @@ Each provider saves its results file after every case, including failures.
 The results JSON Schema is packaged at
 `cuml/benchmark/schemas/benchmark-result.schema.json`.
 
-## Optional quality scoring
+## Quality scoring
 
 Add a registered scorer to a case; omit `scoring` to collect timings only:
 
@@ -267,6 +272,13 @@ scorers (_e.g._, `accuracy`, `r2`, and `adjusted_rand`) reuse the measured outpu
 timing.
 Scoring runs outside timing and records quality metrics alongside each
 measurement. Failing to obtain a requested score fails the case.
+
+Compare saved results with
+`python -m cuml.benchmark compare baseline/cuml.json candidate/cuml.json`.
+The report summarizes quality scores and shows timing speedups relative to the
+first input; use `--baseline` to select another timing baseline. Add
+`--format json` for machine-readable output or `-k 'PCA or UMAP'` to filter
+workloads.
 
 ## Resume a run
 
