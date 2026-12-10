@@ -24,6 +24,7 @@ from .datasets import (
     resolve_dtypes,
 )
 from .providers import PROVIDERS, Provider, get_provider
+from .scoring import SCORERS, ScoringSpec
 
 if TYPE_CHECKING:
     from ._schema import CaseManifest, ProfileManifest
@@ -164,6 +165,7 @@ class ResolvedCase:
     repetitions: int
     timeout_sec: float | None
     tags: tuple[str, ...] = ()
+    scoring: ScoringSpec | None = None
 
     @property
     def lifecycle(self) -> Literal["fit", "inference"]:
@@ -287,8 +289,10 @@ def _resolve_case(
     train_count, test_count = shape.train_rows, shape.test_rows
     if train_count is schema.msgspec.UNSET:
         raise SuiteError("train_rows is required")
-    if test_count is None and not is_fit:
-        raise SuiteError("test_rows is required for inference")
+    if test_count is None and (not is_fit or request.scoring is not None):
+        raise SuiteError(
+            "test_rows is required for inference or scored fitting"
+        )
     training_rows = max(32, round(train_count * profile.size_scale))
     test_rows = (
         max(32, round(test_count * profile.size_scale))
@@ -297,6 +301,27 @@ def _resolve_case(
     )
     measured_rows = training_rows if is_fit else test_rows
     generated_rows = training_rows + test_rows
+    scoring = None
+    if request.scoring is not None:
+        requested = request.scoring
+        if requested.name not in SCORERS:
+            raise SuiteError(f"unknown scorer {requested.name!r}")
+        scorer = SCORERS[requested.name]
+        if not is_fit and request.input_selection != list(
+            scorer.input_selection
+        ):
+            raise SuiteError(
+                "prediction scoring requires input_selection: [X]"
+            )
+        if request.operation not in scorer.operations:
+            raise SuiteError(
+                f"scorer {requested.name!r} does not support {request.operation!r}"
+            )
+        scoring = ScoringSpec(
+            requested.name,
+            copy.deepcopy(requested.parameters),
+            test_rows,
+        )
     dtype = dataset.dtype
     if isinstance(dtype, schema.DtypeMapping):
         dtype = {"X": dtype.X, "y": dtype.y}
@@ -313,6 +338,7 @@ def _resolve_case(
     return ResolvedCase(
         estimator=request.estimator,
         tags=tuple(request.tags),
+        scoring=scoring,
         dataset=dataset.generator,
         operation=request.operation,
         generated_rows=generated_rows,

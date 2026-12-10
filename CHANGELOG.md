@@ -7,7 +7,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 ## Recent releases
 
-### cuML 26.12.00 (unreleased)
+### cuML 26.12.00 (9 Dec 2026)
 
 #### Highlights
 
@@ -58,7 +58,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - `TargetEncoder` now learns a separate encoding for missing values in a string column when they appear in the training data. Previously, those values received the same encoding as an unseen category. ([#8698](https://github.com/NVIDIA/cuml/pull/8698), [@betatim](https://github.com/betatim))
 - Fixes `pairwise_distances` when `Y` contains one sample. ([#8800](https://github.com/NVIDIA/cuml/pull/8800), [@jcrist](https://github.com/jcrist))
 
-**View all changes on GitHub:** [v26.10.00...release/26.12](https://github.com/NVIDIA/cuml/compare/v26.10.00...release/26.12)
+**View all changes on GitHub:** [v26.10.00...v26.12.00](https://github.com/NVIDIA/cuml/compare/v26.10.00...v26.12.00)
 
 ### cuML 26.10.00 (7 Oct 2026)
 
