@@ -181,15 +181,15 @@ def cuda_ptr(X):
 
 
 _ridge_transform = cp.ElementwiseKernel(
-    "T x, T s, T alpha",
+    "T x, T s, T alpha, T thresh",
     "T out",
-    "out = s < 1e-15 ? 0 : x * s / (s * s + alpha)",
+    "out = s < thresh ? 0 : x * s / (s * s + alpha)",
     "_ridge_transform",
 )
 _ridge_transform_no_alpha = cp.ElementwiseKernel(
-    "T x, T s",
+    "T x, T s, T thresh",
     "T out",
-    "out = s < 1e-15 ? 0 : x / s",
+    "out = s < thresh ? 0 : x / s",
     "_ridge_transform_no_alpha",
 )
 
@@ -245,6 +245,7 @@ def fit_least_squares(
     alpha=0.0,
     solver="svd",
     tol=1e-6,
+    rthresh=None,
     max_iter=None,
     may_mutate_X=False,
     may_mutate_y=False,
@@ -268,6 +269,9 @@ def fit_least_squares(
         The solver to use.
     tol : float
         Tolerance, used by the LSMR and NNLS solvers.
+    rthresh : float or None, default=None
+        The relative threshold to use in the SVD solver. If `None`, a fixed
+        threshold is used.
     max_iter : int or None
         Maximum number of iterations, used by the LSMR solver.
     may_mutate_X : bool
@@ -330,11 +334,17 @@ def fit_least_squares(
 
     if solver == "svd":
         u, s, vh = cp.linalg.svd(X, full_matrices=False)
+        if rthresh is None:
+            thresh = X.dtype.type(1e-15)
+        else:
+            thresh = X.dtype.type(s.max().item() * 1e-6)
+            if thresh <= 0:
+                thresh = X.dtype.type(1e-15)
         if alpha is None or (alpha == 0).all():
             # Small optimization in the case of all-zero alpha
-            temp = _ridge_transform_no_alpha(u.T.dot(y), s[:, None])
+            temp = _ridge_transform_no_alpha(u.T.dot(y), s[:, None], thresh)
         else:
-            temp = _ridge_transform(u.T.dot(y), s[:, None], alpha)
+            temp = _ridge_transform(u.T.dot(y), s[:, None], alpha, thresh)
         coef = vh.T.dot(temp).T
         n_iter = None
     elif solver == "lsmr":

@@ -429,6 +429,7 @@ class LinearRegression(InteropMixin,
                 may_mutate_X=X_is_copy or not self.copy_X,
                 may_mutate_y=y_is_copy,
                 solver=solver,
+                rthresh=1e-6,
             )
 
         self.coef_ = coef
