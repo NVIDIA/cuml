@@ -119,8 +119,8 @@ class LinearRegression(InteropMixin,
 
         - 'svd-qr' and 'svd-jacobi': computes SVD decomposition using QR or
           Jacobi algorithms respectively. These are roughly the same as `'svd'`
-          above, but go through cuml's C++ layer - in certain situations their
-          outputs may diverge slightly from 'svd'.
+          above, but in certain situations their outputs may diverge slightly
+          from 'svd'.
 
     fit_intercept : boolean (default = True)
         If True, LinearRegression tries to correct for the global mean of y.
