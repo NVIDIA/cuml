@@ -116,6 +116,77 @@ def _isolation_tree_to_sklearn(exported_tree, feature_indices, max_depth):
     return rebuilt
 
 
+def _upgrade_treelite_model(model_bytes, c_normalization, n_samples):
+    """Upgrades a pickled Treelite model in the old format to the current one.
+
+    Older cuML versions exported a regressor whose leaves hold
+    ``depth + c(n)``, with ``n`` the leaf's training sample count, and applied
+    the anomaly score transform in Python. Since 26.12 the same leaves are scored by Treelite's
+    isolation forest postprocessor (#8830), and ``as_sklearn`` reads per-node
+    sample counts from ``data_count``. This rewrites the header and recovers the
+    counts by inverting ``c(n)`` at every leaf. Models already in the current
+    format are returned unchanged.
+    """
+    tl_model = treelite.Model.deserialize_bytes(model_bytes)
+    header = tl_model.get_header_accessor()
+    if header.get_field("postprocessor") != "identity":
+        return model_bytes
+
+    header.set_field("task_type", np.array([4], dtype=np.uint8))  # kIsolationForest
+    header.set_field("postprocessor", "exponential_standard_ratio")
+    header.set_field(
+        "ratio_c",
+        np.array([c_normalization], dtype=header.get_field("ratio_c").dtype),
+    )
+    header.set_field("attributes", "{}")
+
+    # c(n) for n in [0, n_samples], strictly increasing from n = 1. The
+    # -inf at n = 0 keeps the nearest-value lookup below from picking n = 0.
+    n = np.arange(n_samples + 1, dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        c = 2.0 * (np.log(n - 1) + np.euler_gamma) - 2.0 * (n - 1) / n
+    c[0] = -np.inf
+    c[1] = 0.0
+    if n_samples >= 2:
+        c[2] = 1.0
+
+    for tree_id in range(tl_model.num_tree):
+        tree = tl_model.get_tree_accessor(tree_id)
+        left = tree.get_field("cleft")
+        right = tree.get_field("cright")
+        is_leaf = left == -1
+
+        # Nodes in breadth-first order, so every parent precedes its children.
+        depth = np.zeros(len(left), dtype=np.int64)
+        order = [0]
+        for node in order:
+            if not is_leaf[node]:
+                depth[left[node]] = depth[right[node]] = depth[node] + 1
+                order += [left[node], right[node]]
+
+        leaf_c = tree.get_field("leaf_value")[is_leaf] - depth[is_leaf]
+        hi = np.clip(np.searchsorted(c, leaf_c), 1, n_samples)
+        lo = hi - 1
+        counts = np.zeros(len(left), dtype=np.uint64)
+        counts[is_leaf] = np.where(leaf_c - c[lo] < c[hi] - leaf_c, lo, hi)
+        for node in reversed(order):
+            if not is_leaf[node]:
+                counts[node] = counts[left[node]] + counts[right[node]]
+        if counts[0] != n_samples:
+            raise ValueError(
+                "Cannot load this IsolationForest, which was pickled by an "
+                "older version of cuML: its per-node sample counts could not "
+                "be recovered. Refit the model with the current version."
+            )
+
+        tree.set_field("data_count", counts)
+        tree.set_field("data_count_present", np.ones(len(left), dtype=np.uint8))
+        tree.set_field("sum_hess", counts.astype(np.float64))
+        tree.set_field("sum_hess_present", np.ones(len(left), dtype=np.uint8))
+
+    return tl_model.serialize_bytes()
+
+
 class IsolationForest(InteropMixin, CMajorInputTagMixin, Base):
     """
     GPU-accelerated Isolation Forest for anomaly detection.
@@ -375,6 +446,12 @@ class IsolationForest(InteropMixin, CMajorInputTagMixin, Base):
 
     def __setstate__(self, state):
         """Pickle support - restore state."""
+        if "_treelite_model_bytes" in state:
+            state["_treelite_model_bytes"] = _upgrade_treelite_model(
+                state["_treelite_model_bytes"],
+                state["_normalization_constant"],
+                state["max_samples_"],
+            )
         self.__dict__.update(state)
 
     @mlfunc(set_input_type=True)
