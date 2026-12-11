@@ -73,7 +73,7 @@ function(find_and_configure_treelite)
     rapids_export_find_package_root(BUILD Treelite [=[${CMAKE_CURRENT_LIST_DIR}]=] EXPORT_SET cuml-exports)
 endfunction()
 
-find_and_configure_treelite(VERSION     4.8.1
-                        PINNED_TAG  79c2fe214fd0619e39ee6b915a64c49389e625c5
+find_and_configure_treelite(VERSION     4.9.0
+                        PINNED_TAG  7ccd0d24621fa10007f9e35cd0335cdd2cccb5ce
                         EXCLUDE_FROM_ALL  ${CUML_EXCLUDE_TREELITE_FROM_ALL}
                         BUILD_STATIC_LIBS ${CUML_USE_TREELITE_STATIC})
