@@ -191,7 +191,23 @@ def _custom_kernel(X, Y, metric, filter_params=False, **kwds):
         )
     optional.update(kwds)
 
-    if (kernel := getattr(metric, "__cuml_cached_kernel__", None)) is None:
+    # numba can't pass `None` as a kernel argument, so `None` valued
+    # parameters are written into the kernel source instead of being passed
+    # at launch. This means one kernel per set of `None` valued parameters.
+    none_params = frozenset(k for k, v in optional.items() if v is None)
+    args = [k for k in optional if k not in none_params]
+
+    if (kernels := getattr(metric, "__cuml_cached_kernels__", None)) is None:
+        kernels = {}
+        # Cache the kernels on the metric function. This cannot fail, since
+        # the numba compilers will only jit python functions, and those always
+        # have a mutable `__dict__`. We do this instead of using an external
+        # cache so that the lifetime of the kernels is tied to the lifetime of
+        # the metric function. Using a WeakKeyDictionary wouldn't work since
+        # kernel.py_func==metric, which would keep the key alive.
+        metric.__cuml_cached_kernels__ = kernels
+
+    if (kernel := kernels.get(none_params)) is None:
         code = (
             "@cuda.jit\n"
             "def kernel(X, Y, K, symmetric, {args}):\n"
@@ -201,21 +217,19 @@ def _custom_kernel(X, Y, metric, filter_params=False, **kwds):
             "        return\n"
             "    if symmetric and x_row > y_row:\n"
             "        return\n"
-            "    k = metric(X[x_row], Y[y_row], {args})\n"
+            "    k = metric(X[x_row], Y[y_row], {call_args})\n"
             "    K[x_row, y_row] = k\n"
             "    if symmetric:\n"
             "        K[y_row, x_row] = k\n"
-        ).format(args=", ".join(f"_{k}_" for k in optional))
+        ).format(
+            args=", ".join(f"_{k}_" for k in args),
+            call_args=", ".join(
+                "None" if k in none_params else f"_{k}_" for k in optional
+            ),
+        )
         ns = {"cuda": cuda, "metric": metric}
         exec(code, ns)
-        kernel = ns["kernel"]
-        # Cache the kernel on the metric function. This cannot fail, since the
-        # numba compilers will only jit python functions, and those always have
-        # a mutable `__dict__`. We do this instead of using an external cache
-        # so that the lifetime of the kernel is tied to the lifetime of the
-        # metric function. Using a WeakKeyDictionary wouldn't work since
-        # kernel.py_func==metric, which would keep the key alive.
-        metric.__cuml_cached_kernel__ = kernel
+        kernel = kernels[none_params] = ns["kernel"]
 
     # float64 always used for the output to avoid numeric precision issues
     K = cp.zeros((X.shape[0], Y.shape[0]), dtype="float64")
@@ -227,7 +241,7 @@ def _custom_kernel(X, Y, metric, filter_params=False, **kwds):
         kernel[
             (math.ceil(X.shape[0] / 32), math.ceil(Y.shape[0] / 32)),
             (32, 32),
-        ](X, Y, K, X is Y, *optional.values())
+        ](X, Y, K, X is Y, *(optional[k] for k in args))
     return K
 
 
