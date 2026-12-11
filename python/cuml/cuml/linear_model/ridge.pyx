@@ -86,20 +86,16 @@ class Ridge(InteropMixin,
     fit_intercept : bool, default=True
         If True, Ridge tries to correct for the global mean of y.
         If False, the model expects that you have centered the data.
-    solver : {'auto', 'cholesky', 'eig', 'svd', 'lsmr'}, default='auto'
+    solver : {'auto', 'cholesky', 'svd', 'lsmr', 'eig'}, default='auto'
         The solver to use when fitting:
 
         - 'auto': will select 'eig' if supported, falling back to 'lsmr' if X
           is sparse, and 'svd' otherwise.
 
         - 'cholesky': uses a cholesky decomposition of the covariance matrix,
-          falling back to an eigendecomposition if that's singular. This is
+          falling back to 'svd' if that's not positive definite. This is
           typically the fastest dense solver, and is competitive for sparse
           matrices. It doesn't support sparse ``X`` when ``fit_intercept=True``.
-
-        - 'eig': uses an eigendecomposition of the covariance matrix. It is
-          faster than SVD, but potentially unstable. It doesn't support
-          multi-target ``y`` or sparse ``X``.
 
         - 'svd': uses an SVD decomposition. It's slower, but stable. It doesn't
           support sparse ``X``.
@@ -107,6 +103,10 @@ class Ridge(InteropMixin,
         - 'lsmr': uses ``cupyx.scipy.sparse.linalg.lsmr``, an iterative
           algorithm. It is typically the fastest sparse solver, and competitive
           for dense matrices. It supports all options.
+
+        - 'eig': uses an eigendecomposition of the covariance matrix. It is
+          faster than SVD, but potentially unstable. It doesn't support
+          multi-target ``y`` or sparse ``X``.
 
     tol : float, default=1e-4
         The tolerance used by the ``lsmr`` solver. Has no impact on other solvers.
@@ -465,7 +465,7 @@ class Ridge(InteropMixin,
                 may_mutate_sample_weight=sample_weight_is_copy,
             )
         else:
-            coef, intercept, n_iter = fit_least_squares(
+            coef, intercept, n_iter, solver = fit_least_squares(
                 X,
                 y,
                 sample_weight=sample_weight,
