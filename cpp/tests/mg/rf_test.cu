@@ -4,6 +4,7 @@
  */
 
 #include "../prims/test_utils.h"
+#include "rf_test_utils.hpp"
 #include "test_opg_utils.h"
 
 #include <cuml/ensemble/randomforest.hpp>
@@ -32,8 +33,6 @@
 namespace ML {
 namespace Test {
 namespace opg {
-
-enum class PartitionKind { Contiguous, Strided, Imbalanced, EmptyNonRootRanks };
 
 struct RfMgTestParams {
   int n_rows;
@@ -117,8 +116,9 @@ void expect_forests_equal(RandomForestMetaData<T, L> const& distributed_forest,
       EXPECT_EQ(distributed_node.ColumnId(), single_node_node.ColumnId());
       expect_floating_values_equal(
         distributed_node.QueryValue(), single_node_node.QueryValue(), "split threshold");
-      expect_floating_values_equal(
-        distributed_node.BestMetric(), single_node_node.BestMetric(), "split metric");
+      expect_floating_values_equal<T>(distributed_node.WeightedImpurityDecrease(),
+                                      single_node_node.WeightedImpurityDecrease(),
+                                      "weighted impurity decrease");
       EXPECT_EQ(distributed_node.LeftChildId(), single_node_node.LeftChildId());
       EXPECT_EQ(distributed_node.InstanceCount(), single_node_node.InstanceCount());
       EXPECT_EQ(distributed_node.IsLeaf(), single_node_node.IsLeaf());
@@ -132,43 +132,6 @@ void expect_forests_equal(RandomForestMetaData<T, L> const& distributed_forest,
                                    "leaf value");
     }
   }
-}
-
-std::vector<int> local_rows_for_rank(int n_rows, int rank, int size, PartitionKind kind)
-{
-  std::vector<int> rows;
-  if (kind == PartitionKind::Strided) {
-    for (int row = rank; row < n_rows; row += size) {
-      rows.push_back(row);
-    }
-    return rows;
-  }
-
-  std::vector<int> counts(size, n_rows / size);
-  for (int i = 0; i < n_rows % size; ++i) {
-    counts[i]++;
-  }
-  if (kind == PartitionKind::Imbalanced && size > 1) {
-    counts.assign(size, 0);
-    counts[0]     = std::max(1, (n_rows * 3) / 4);
-    int remaining = n_rows - counts[0];
-    for (int i = 1; i < size; ++i) {
-      counts[i] = remaining / (size - 1);
-    }
-    for (int i = 1; i <= remaining % (size - 1); ++i) {
-      counts[i]++;
-    }
-  } else if (kind == PartitionKind::EmptyNonRootRanks && size > 1) {
-    counts.assign(size, 0);
-    counts[0] = n_rows;
-  }
-
-  int begin = std::accumulate(counts.begin(), counts.begin() + rank, 0);
-  rows.resize(counts[rank]);
-  std::iota(rows.begin(), rows.end(), begin);
-  rows.erase(std::remove_if(rows.begin(), rows.end(), [=](int row) { return row >= n_rows; }),
-             rows.end());
-  return rows;
 }
 
 template <typename DataT, typename LabelT>
@@ -239,7 +202,9 @@ void expect_tree_limits(RandomForestMetaData<T, L> const& forest, RfMgTestParams
     EXPECT_LE(tree->depth_counter, params.max_depth);
     if (params.max_leaves > 0) { EXPECT_LE(tree->leaf_counter, params.max_leaves); }
     for (auto const& node : tree->sparsetree) {
-      if (!node.IsLeaf()) { EXPECT_GT(node.BestMetric(), params.min_impurity_decrease); }
+      if (!node.IsLeaf()) {
+        EXPECT_GT(node.WeightedImpurityDecrease(), params.min_impurity_decrease);
+      }
     }
   }
 }
@@ -347,6 +312,7 @@ class RfMgPropertyTestImpl {
           static_cast<int>(local_rows.size()),
           params.n_cols,
           y.data(),
+          1,
           rf_params,
           rapids_logger::level_enum::info,
           nullptr,
@@ -410,6 +376,7 @@ class RfMgPropertyTestImpl {
           params.n_rows,
           params.n_cols,
           global_y.data(),
+          1,
           single_node_rf_params,
           rapids_logger::level_enum::info,
           nullptr,
@@ -623,7 +590,7 @@ std::vector<RfMgTestParams> inputs = {
    16,
    1,
    2,
-   0.0f,
+   0.01f,
    3,
    3,
    GINI,
@@ -641,7 +608,7 @@ std::vector<RfMgTestParams> inputs = {
    16,
    1,
    2,
-   0.0f,
+   0.01f,
    3,
    3,
    MSE,
@@ -659,7 +626,7 @@ std::vector<RfMgTestParams> inputs = {
    16,
    1,
    2,
-   0.0f,
+   0.01f,
    3,
    3,
    MSE,

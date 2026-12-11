@@ -1,0 +1,56 @@
+..
+   Don't edit supported_versions.rst, conf.py renders it from
+   supported_versions.rst.template. ``versions`` are the pip constraints from
+   python/cuml/pyproject.toml, ``conda_versions`` the conda constraints from
+   conda/environments/. python/cuml/tests/test_supported_versions.py checks
+   that pip and conda agree.
+
+Supported Versions
+==================
+
+Please see https://docs.nvidia.com/datascience/install/ for ecosystem-wide version support.
+
+We aim to meet the `SPEC 0 guidelines <https://scientific-python.org/specs/spec-0000/>`_ for minimal supported versions.
+
+Required Runtime Dependencies
+-----------------------------
+
+The following dependencies are required for the cuML library:
+
+* **NumPy**: {{ versions["numpy"] }}
+* **scikit-learn**: {{ versions["scikit-learn"] }}
+* **scipy**: {{ versions["scipy"] }}
+* **cupy**: {{ versions["cupy-cuda13x"] }} (pip: ``cupy-cuda12x`` (CUDA 12), ``cupy-cuda13x`` (CUDA 13); conda: ``cupy``)
+* **treelite**: {{ versions["treelite"] }}
+
+Dask Runtime Dependencies
+-------------------------
+
+To use the ``cuml.dask`` module, you'll also need to install the following
+additional dependencies:
+
+* **rapids-dask-dependency**
+* **dask-cudf**
+* **raft-dask**
+
+All with constraints matching the requested ``cuml`` version.
+
+Optional Runtime Dependencies
+-----------------------------
+
+The following dependencies are optional and provide additional functionality:
+
+* **xgboost**: pip: {{ versions["xgboost"] }}; conda: {{ conda_versions["xgboost"] }} (for gradient boosting algorithms)
+* **hdbscan**: {{ versions["hdbscan"] }} (for hierarchical density-based clustering)
+* **umap-learn**: {{ versions["umap-learn"] }} (for dimensionality reduction)
+* **pynndescent**: {{ versions["pynndescent"] }} (for approximate nearest neighbor search)
+* **numba-cuda-mlir**: {{ versions["numba-cuda-mlir"] }} (for user defined metrics)
+
+CUDA-X Dependencies
+-------------------
+
+Some cuML dependencies within the CUDA-X Data Science ecosystem are pinned to
+the same version. For example, cuML 25.08 is compatible with and only with cuDF
+25.08, cuVS 25.08, rmm 25.08, etc. These constraints are expressed as part of
+the package dependencies and aren't something a user should typically need to
+worry about manually ensuring.

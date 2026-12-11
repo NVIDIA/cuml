@@ -25,7 +25,6 @@ from itertools import chain, compress
 import cudf
 import cupy as np
 import numpy as cpu_np
-import numba
 import pandas as pd
 import scipy.sparse as sp_sparse
 from cupyx.scipy import sparse as cu_sparse
@@ -261,14 +260,20 @@ def _safe_indexing(X, indices, *, axis=0):
 
 def _array_indexing(array, key, key_dtype, axis):
     """Index an array or a sparse array"""
+    array = check_array(
+        array,
+        order=None,
+        mem_type=None,
+        accept_sparse=True,
+        ensure_all_finite=False,
+        ensure_2d=False,
+    )
     if issparse(array):
         # check if we have an boolean array-likes to make the proper indexing
         if key_dtype == 'bool':
             key = np.asarray(key)
     if isinstance(key, tuple):
         key = list(key)
-    if numba.cuda.is_cuda_array(array):
-        array = np.asarray(array)
     return array[key] if axis == 0 else array[:, key]
 
 
@@ -640,6 +645,10 @@ class ColumnTransformer(TransformerMixin, BaseComposition, BaseEstimator):
         -------
         self
         """
+        # Replace the public collection before resolving names through the
+        # internal (name, transformer) view in BaseComposition._set_params.
+        if 'transformers' in kwargs:
+            self.transformers = kwargs.pop('transformers')
         self._set_params('_transformers', **kwargs)
         return self
 

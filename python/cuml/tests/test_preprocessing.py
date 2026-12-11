@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+import warnings
+
 import cupy as cp
 import cupyx as cpx
 import numpy as np
@@ -884,6 +886,39 @@ def test_kbinsdiscretizer_uniform_edge_parity(X_fit, X_transform, n_bins):
     )
 
 
+def test_kbinsdiscretizer_per_feature_n_bins(failure_logger, blobs_dataset):  # noqa: F811
+    X_np, X = blobs_dataset
+    n_bins = [2 + (i % 5) for i in range(X_np.shape[1])]
+
+    cu_transformer = cuKBinsDiscretizer(
+        n_bins=n_bins, encode="ordinal", strategy="uniform"
+    )
+    t_X = cu_transformer.fit_transform(X)
+
+    sk_transformer = skKBinsDiscretizer(
+        n_bins=n_bins, encode="ordinal", strategy="uniform"
+    )
+    sk_t_X = sk_transformer.fit_transform(X_np)
+
+    assert_allclose(t_X, sk_t_X)
+
+
+@pytest.mark.parametrize(
+    "n_bins",
+    [
+        pytest.param([2, 2, 2], id="wrong-length"),
+        pytest.param([1, 3], id="below-minimum"),
+        pytest.param([2.5, 3], id="non-integer"),
+    ],
+)
+def test_kbinsdiscretizer_invalid_per_feature_n_bins(n_bins):
+    X = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    with pytest.raises(ValueError):
+        cuKBinsDiscretizer(
+            n_bins=n_bins, encode="ordinal", strategy="uniform"
+        ).fit(X)
+
+
 @pytest.mark.parametrize("missing_values", [0, 1, np.nan])
 @pytest.mark.parametrize("features", ["missing-only", "all"])
 def test_missing_indicator(
@@ -1144,6 +1179,35 @@ def test_quantile_transformer_sparse_subsampling_ignore_implicit_zeros():
     qt = cuQuantileTransformer(ignore_implicit_zeros=False, **kws).fit(X)
     quantiles = qt.fit(X).quantiles_
     assert cp.isclose(quantiles, 0).mean() > 0.9
+
+
+# TODO(27.02): Remove this test once the default of `subsample` is 10_000
+def test_quantile_transformer_subsample_default_deprecation():
+    X = cp.random.RandomState(42).uniform(size=(200, 3))
+
+    qt = cuQuantileTransformer(n_quantiles=50)
+    with pytest.warns(FutureWarning, match="default value of `subsample`"):
+        qt.fit(X)
+    assert qt.get_params()["subsample"] == "warn"
+
+    X_sparse = cpx.scipy.sparse.csc_array(X)
+    qt_sparse = cuQuantileTransformer(n_quantiles=50)
+    with pytest.warns(FutureWarning, match="default value of `subsample`"):
+        qt_sparse.fit(X_sparse)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        qt_explicit = cuQuantileTransformer(
+            n_quantiles=50, subsample=100_000
+        ).fit(X)
+        qt_sparse_explicit = cuQuantileTransformer(
+            n_quantiles=50, subsample=100_000
+        ).fit(X_sparse)
+        cuQuantileTransformer(n_quantiles=50, subsample=10_000).fit(X)
+        cu_quantile_transform(X, n_quantiles=50)
+
+    assert_allclose(qt.quantiles_, qt_explicit.quantiles_)
+    assert_allclose(qt_sparse.quantiles_, qt_sparse_explicit.quantiles_)
 
 
 @pytest.mark.parametrize("n_quantiles", [30, 100])
@@ -1471,7 +1535,11 @@ def test__repr__():
         (cuMaxAbsScaler, skMaxAbsScaler, {}),
         (cuRobustScaler, skRobustScaler, {}),
         (cuStandardScaler, skStandardScaler, {}),
-        (cuQuantileTransformer, skQuantileTransformer, {"n_quantiles": 10}),
+        (
+            cuQuantileTransformer,
+            skQuantileTransformer,
+            {"n_quantiles": 10, "subsample": 10_000},
+        ),
         (cuPowerTransformer, skPowerTransformer, {}),
         (cuNormalizer, skNormalizer, {}),
         (cuBinarizer, skBinarizer, {}),

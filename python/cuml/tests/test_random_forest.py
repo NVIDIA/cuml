@@ -37,7 +37,13 @@ from cuml.ensemble import RandomForestClassifier as curfc
 from cuml.ensemble import RandomForestRegressor as curfr
 from cuml.ensemble.randomforest_common import compute_max_features
 from cuml.metrics import r2_score
-from cuml.testing.utils import quality_param, stress_param, unit_param
+from cuml.testing.utils import (
+    array_equal,
+    as_numpy,
+    quality_param,
+    stress_param,
+    unit_param,
+)
 
 
 @pytest.fixture(
@@ -528,7 +534,8 @@ def test_tweedie_convergence(max_depth, split_criterion):
             n_estimators=n_estimators,
             bootstrap=bootstrap,
             max_features=max_features,
-            min_impurity_decrease=min_impurity_decrease,
+            # MSE uses the full variance, while others use the half deviance.
+            min_impurity_decrease=2 * min_impurity_decrease,
         )
         .fit(X, y)
         .predict(X)
@@ -578,7 +585,7 @@ def test_rf_classification(small_clf, datatype, max_samples, max_features):
         random_state=123,
         n_streams=1,
         n_estimators=40,
-        max_leaves=-1,
+        max_leaf_nodes=None,
     )
     cuml_model.fit(X_train, y_train)
 
@@ -626,7 +633,7 @@ def test_rf_classification_unorder(
         random_state=123,
         n_streams=1,
         n_estimators=40,
-        max_leaves=-1,
+        max_leaf_nodes=None,
     )
     cuml_model.fit(X_train, y_train)
 
@@ -688,7 +695,7 @@ def test_rf_regression(
         random_state=123,
         n_streams=1,
         n_estimators=50,
-        max_leaves=-1,
+        max_leaf_nodes=None,
     )
     cuml_model.fit(X_train, y_train)
     preds = cuml_model.predict(X_test)
@@ -837,7 +844,7 @@ def rf_classification(
         min_samples_leaf=2,
         random_state=999,
         n_estimators=40,
-        max_leaves=-1,
+        max_leaf_nodes=None,
         n_streams=1,
     )
     if array_type == "dataframe":
@@ -927,7 +934,7 @@ def test_rf_classification_sparse(small_clf, datatype, nvforest_layout):
         random_state=123,
         n_streams=1,
         n_estimators=num_trees,
-        max_leaves=-1,
+        max_leaf_nodes=None,
         max_depth=40,
     )
     cuml_model.fit(X_train, y_train)
@@ -988,7 +995,7 @@ def test_rf_regression_sparse(special_reg, datatype, nvforest_layout):
         random_state=123,
         n_streams=1,
         n_estimators=num_trees,
-        max_leaves=-1,
+        max_leaf_nodes=None,
         max_depth=40,
     )
     cuml_model.fit(X_train, y_train)
@@ -1121,18 +1128,17 @@ def test_multiple_fits_regression(column_info, nrows, n_estimators, n_bins):
         n_samples=nrows,
         n_features=ncols,
         n_informative=n_info,
+        n_targets=3,
         random_state=123,
     )
     X = X.astype(datatype)
     y = y.astype(np.int32)
     cuml_model = curfr(n_bins=n_bins, n_estimators=n_estimators, max_depth=10)
 
-    # Calling multiple fits
-    cuml_model.fit(X, y)
-
-    cuml_model.fit(X, y)
-
-    cuml_model.fit(X, y)
+    for targets in (y[:, 0], y, y[:, 0]):
+        cuml_model.fit(X, targets)
+        assert cuml_model.n_outputs_ == (1 if targets.ndim == 1 else 3)
+        assert cuml_model.predict(X).shape == targets.shape
 
     # Check if params are still intact
     params = cuml_model.get_params()
@@ -1151,16 +1157,47 @@ def test_rf_nbins_small(small_clf):
     # random forest classification model
     cuml_model = curfc()
 
-    # display warning when nbins less than samples
+    # Check the n_bins warning without assuming it is the last warning.
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         cuml_model.fit(X_train[0:3, :], y_train[0:3])
-        assert (
+        expected_message = (
             "The number of bins, `n_bins` is greater than "
             "the number of samples used for training. "
             "Changing `n_bins` to number of training samples."
-            in str(w[-1].message)
         )
+        assert any(expected_message in str(warning.message) for warning in w)
+
+
+def test_rf_greedy_growth_max_leaf_nodes():
+    X = np.arange(12, dtype=np.float32).reshape(-1, 1)
+    y = np.array([0, 4] + [100] * 5 + [102] * 5, dtype=np.float32)
+    params = {
+        "n_estimators": 1,
+        "bootstrap": False,
+        "max_features": 1.0,
+        "n_bins": 12,
+        "n_streams": 1,
+        "random_state": 0,
+    }
+    model = curfr(max_leaf_nodes=3, **params).fit(X, y)
+    tree = json.loads(model.as_treelite().dump_as_json())["trees"][0]
+    assert sum("leaf_value" in node for node in tree["nodes"]) == 3
+
+    # After separating the first two rows, greedy growth splits the right child, which
+    # has the larger weighted impurity decrease. The left child remains a leaf
+    # predicting the mean of 0 and 4.
+    expected = np.array([2, 2] + [100] * 5 + [102] * 5, dtype=np.float32)
+    np.testing.assert_allclose(model.predict(X), expected)
+
+    with pytest.warns(
+        FutureWarning, match="max_leaves.*deprecated.*max_leaf_nodes"
+    ):
+        legacy = curfr(max_leaves=3, **params).fit(X, y)
+    assert (
+        legacy.as_treelite().dump_as_json()
+        == model.as_treelite().dump_as_json()
+    )
 
 
 def test_rf_regression_with_identical_labels():
@@ -1192,19 +1229,57 @@ def test_rf_regression_with_identical_labels():
     }
 
 
-def test_rf_regressor_gtil_integration(tmpdir):
-    X, y = make_regression(n_samples=10000, random_state=0)
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize(
+    "min_samples_leaf,max_leaf_nodes",
+    [(4, None), (1, None), (1, 4)],
+    ids=["root-only", "unlimited", "greedy"],
+)
+def test_rf_regressor_multioutput_leaf_values(
+    dtype, min_samples_leaf, max_leaf_nodes
+):
+    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=dtype)
+    # A constant target and two targets requiring different splits.
+    y = np.array([[1, 1, 1], [1, 1, 7], [1, 5, 1], [1, 5, 7]], dtype=dtype)
+    clf = curfr(
+        max_depth=2,
+        min_samples_leaf=min_samples_leaf,
+        max_leaf_nodes=max_leaf_nodes,
+        n_estimators=1,
+        n_bins=4,
+        bootstrap=False,
+        n_streams=1,
+    ).fit(X, y)
+    expected = (
+        np.broadcast_to(y.mean(axis=0), y.shape)
+        if min_samples_leaf == len(y)
+        else y
+    )
+    assert clf.n_outputs_ == y.shape[1]
+    pred = clf.predict(X)
+    assert pred.shape == y.shape
+    assert array_equal(pred, expected)
+    assert clf.score(X, y) == pytest.approx(sk_r2_score(y, expected))
+
+
+@pytest.mark.parametrize("n_targets", [1, 3])
+def test_rf_regressor_gtil_integration(tmpdir, n_targets):
+    X, y = make_regression(
+        n_samples=10000, n_targets=n_targets, random_state=0
+    )
     X, y = X.astype(np.float32), y.astype(np.float32)
     clf = curfr(max_depth=3, random_state=0, n_estimators=10)
     clf.fit(X, y)
-    expected_pred = clf.predict(X).reshape((-1, 1, 1))
+    pred = clf.predict(X)
+    assert pred.shape == y.shape
 
     checkpoint_path = os.path.join(tmpdir, "checkpoint.tl")
     clf.as_treelite().serialize(checkpoint_path)
-
     tl_model = treelite.Model.deserialize(checkpoint_path)
     out_pred = treelite.gtil.predict(tl_model, X)
-    np.testing.assert_almost_equal(out_pred, expected_pred, decimal=4)
+    np.testing.assert_almost_equal(
+        out_pred, pred.reshape(len(X), n_targets, 1), decimal=4
+    )
 
 
 def test_rf_binary_classifier_gtil_integration(tmpdir):
@@ -1348,75 +1423,73 @@ def test_ensemble_estimator_length():
     assert len(clf) == 3
 
 
-def test_rf_feature_importance_classifier():
-    """Test feature importance for Random Forest Classifier.
-
-    With shuffle=False, the first n_informative features are guaranteed to be
-    informative, and the rest are noise. A correctly working Random Forest should
-    always rank the informative features highest.
-    """
-    X, y = make_classification(
+@pytest.mark.parametrize(
+    "estimator,make_data,data_params,target_dtype",
+    [
+        pytest.param(
+            curfc,
+            make_classification,
+            {"n_redundant": 0, "n_repeated": 0, "n_classes": 2},
+            np.int32,
+            id="classifier",
+        ),
+        pytest.param(
+            curfr, make_regression, {"noise": 0.1}, np.float32, id="regressor"
+        ),
+    ],
+)
+def test_rf_feature_importance(
+    estimator, make_data, data_params, target_dtype
+):
+    # Without shuffling, the three informative features are columns 0, 1, 2.
+    X, y = make_data(
         n_samples=1000,
         n_features=10,
         n_informative=3,
-        n_redundant=0,
-        n_repeated=0,
-        n_classes=2,
         shuffle=False,
         random_state=42,
+        **data_params,
     )
-    X = X.astype(np.float32)
-    y = y.astype(np.int32)
+    model = estimator(n_estimators=50, max_depth=8, random_state=42)
+    model.fit(X.astype(np.float32), y.astype(target_dtype))
+    importances = model.feature_importances_
 
-    cu_clf = curfc(n_estimators=50, max_depth=8, random_state=42)
-    cu_clf.fit(X, y)
+    assert importances.shape == (X.shape[1],)
+    assert np.all(importances >= 0)
+    assert abs(importances.sum() - 1.0) < 1e-5
+    assert set(np.argsort(importances)[-3:]) == {0, 1, 2}
 
-    assert hasattr(cu_clf, "feature_importances_")
-    cu_importances = cu_clf.feature_importances_
 
-    assert len(cu_importances) == X.shape[1]
-    assert np.all(cu_importances >= 0)
-    assert np.abs(np.sum(cu_importances) - 1.0) < 1e-5  # Should sum to 1
-
-    top_features = set(np.argsort(cu_importances)[-3:])
-    assert top_features == {0, 1, 2}, (
-        f"Top 3 features {top_features} should be {{0, 1, 2}}. "
-        f"Importances: {cu_importances}"
+@pytest.mark.parametrize(
+    "cu_estimator,sk_estimator,criterion,y",
+    [
+        (curfr, skrfr, "mse", np.array([0, 1, 4, 8], dtype=np.float32)),
+        (curfc, skrfc, "gini", np.array([0, 0, 1, 2], dtype=np.int32)),
+        (curfc, skrfc, "entropy", np.array([0, 0, 1, 2], dtype=np.int32)),
+    ],
+    ids=["regression-mse", "classification-gini", "classification-entropy"],
+)
+def test_rf_feature_importance_weighted(
+    cu_estimator, sk_estimator, criterion, y
+):
+    # x0 is the unique best root split; x1 separates the two right-hand rows.
+    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=np.float32)
+    weights = np.array([9, 1, 1, 1], dtype=np.float64)
+    cu_model = cu_estimator(
+        n_estimators=1,
+        bootstrap=False,
+        max_depth=2,
+        max_features=1.0,
+        split_criterion=criterion,
+        n_bins=4,
+        n_streams=1,
     )
+    sk_model = sk_estimator(**_sklearn_fit_params(cu_model))
+    cu_model.fit(X, y, sample_weight=weights)
+    sk_model.fit(X, y, sample_weight=weights)
 
-
-def test_rf_feature_importance_regressor():
-    """Test feature importance for Random Forest Regressor.
-
-    With shuffle=False, the first n_informative features are guaranteed to be
-    informative, and the rest are noise. A correctly working Random Forest should
-    always rank the informative features highest.
-    """
-    X, y = make_regression(
-        n_samples=1000,
-        n_features=10,
-        n_informative=3,
-        noise=0.1,
-        shuffle=False,  # First 3 features are informative, rest are noise
-        random_state=42,
-    )
-    X = X.astype(np.float32)
-    y = y.astype(np.float32)
-
-    cu_reg = curfr(n_estimators=50, max_depth=8, random_state=42)
-    cu_reg.fit(X, y)
-
-    assert hasattr(cu_reg, "feature_importances_")
-    cu_importances = cu_reg.feature_importances_
-
-    assert len(cu_importances) == X.shape[1]
-    assert np.all(cu_importances >= 0)
-    assert np.abs(np.sum(cu_importances) - 1.0) < 1e-5  # Should sum to 1
-
-    top_features = set(np.argsort(cu_importances)[-3:])
-    assert top_features == {0, 1, 2}, (
-        f"Top 3 features {top_features} should be {{0, 1, 2}}. "
-        f"Importances: {cu_importances}"
+    np.testing.assert_allclose(
+        cu_model.feature_importances_, sk_model.feature_importances_, rtol=1e-6
     )
 
 
@@ -1564,34 +1637,34 @@ def test_rf_oob_score_classifier(datatype):
 
 
 @pytest.mark.parametrize("datatype", [np.float32, np.float64])
-def test_rf_oob_score_regressor(datatype):
-    """Test OOB score computation for RandomForestRegressor"""
+@pytest.mark.parametrize("n_targets", [1, 3])
+@pytest.mark.parametrize("weighted", [False, True])
+def test_rf_oob_score_regressor(datatype, n_targets, weighted):
+    """OOB R² averages the scores of individual targets, regardless of scale."""
     X, y = make_regression(
-        n_samples=500, n_features=20, n_informative=15, random_state=42
+        n_samples=500,
+        n_features=20,
+        n_informative=15,
+        n_targets=n_targets,
+        random_state=42,
     )
-    X = X.astype(datatype)
-    y = y.astype(datatype)
-
-    # Train with OOB score
+    X, y = X.astype(datatype), y.astype(datatype)
+    if n_targets > 1:
+        y *= np.array([0.1, 10, 100], dtype=datatype)
+    weights = np.arange(len(X), dtype=np.float64) % 5 if weighted else None
     reg = curfr(
         n_estimators=50,
         oob_score=True,
         bootstrap=True,
         max_samples=0.8,
         random_state=42,
+        n_streams=1,
+    ).fit(X, y, sample_weight=weights)
+    assert reg.oob_prediction_.shape == y.shape
+    assert reg.oob_score_ == pytest.approx(
+        sk_r2_score(y, as_numpy(reg.oob_prediction_)), abs=1e-6
     )
-    reg.fit(X, y)
-
-    # Check OOB attributes exist
-    assert hasattr(reg, "oob_score_")
-    assert hasattr(reg, "oob_prediction_")
-
-    # Check OOB score is reasonable (R² score, typically between -1 and 1, but for good models > 0)
-    assert -1.0 <= reg.oob_score_ <= 1.0
     assert reg.oob_score_ > 0
-
-    # Check OOB prediction shape
-    assert reg.oob_prediction_.shape == (len(X),)
 
 
 def test_rf_oob_score_disabled():

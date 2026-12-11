@@ -1194,10 +1194,6 @@ def test_callback():
     class Callback(GraphBasedDimRedCallback):
         preprocess_event, epoch_event, train_event = False, 0, False
 
-        def __init__(self, skip_init=False):
-            if not skip_init:
-                super().__init__()
-
         def check(self):
             assert self.preprocess_event
             assert self.epoch_event > 10
@@ -1218,6 +1214,27 @@ def test_callback():
     reducer = cuUMAP(n_components=2, callback=callback)
     reducer.fit(digits.data)
     callback.check()
+
+
+def test_callback_copy_to_host_deprecated():
+    out = []
+
+    class Callback(GraphBasedDimRedCallback):
+        def on_preprocess_end(self, embeddings):
+            assert hasattr(embeddings, "copy_to_host")
+
+        def on_epoch_end(self, embeddings):
+            assert hasattr(embeddings, "copy_to_host")
+
+        def on_train_end(self, embeddings):
+            assert hasattr(embeddings, "copy_to_host")
+            with pytest.warns(FutureWarning, match="copy_to_host"):
+                out.append(embeddings.copy_to_host())
+
+    digits = datasets.load_digits()
+    cuUMAP(n_components=2, callback=Callback()).fit(digits.data)
+    assert len(out) == 1
+    assert isinstance(out[0], np.ndarray)
 
 
 def test_umap_small_fit_large_transform():
@@ -1632,6 +1649,21 @@ def test_inverse_transform_sparse_error():
 
     with pytest.raises(ValueError, match="sparse"):
         umap_model.inverse_transform(embedding_np[:10])
+
+
+@pytest.mark.parametrize("sparse_format", ["csr", "coo", "csc"])
+def test_sparse_transform_training_cache(sparse_format):
+    X = np.random.default_rng(42).normal(size=(50, 4)).astype("float32")
+    X = getattr(sp, f"{sparse_format}_matrix")(X)
+    model = cuUMAP(
+        n_neighbors=5,
+        n_epochs=20,
+        random_state=42,
+        hash_input=True,
+        output_type="numpy",
+    ).fit(X)
+    # Fit and transform both hash the validated CSR representation.
+    np.testing.assert_array_equal(model.transform(X.copy()), model.embedding_)
 
 
 def test_inverse_transform_dimension_mismatch():

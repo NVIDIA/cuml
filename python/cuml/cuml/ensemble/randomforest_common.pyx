@@ -13,6 +13,7 @@ from typing import Literal
 import cupy as cp
 import numpy as np
 import treelite.sklearn
+from cuda.core import Stream
 
 from cuml.internals.base import Base, get_handle
 from cuml.internals.interop import (
@@ -24,10 +25,12 @@ from cuml.internals.treelite import safe_treelite_call
 from cuml.internals.validation import check_is_fitted, check_random_seed
 from cuml.metrics import accuracy_score, r2_score
 
+from cuda.bindings.cyruntime cimport cudaStream_t
 from libc.stddef cimport size_t
 from libc.stdint cimport uint64_t, uintptr_t
 from libcpp cimport bool
 from pylibraft.common.handle cimport handle_t
+
 import nvforest
 
 from cuml.internals.logger cimport level_enum
@@ -84,7 +87,7 @@ cdef extern from "cuml/ensemble/randomforest.hpp" namespace "ML" nogil:
         int max_batch_size
     ) except +
 
-    cdef void fit_treelite[T, L](
+    cdef void fit_rf_classifier[T, L](
         handle_t& handle,
         TreeliteModelHandle* model,
         T* values,
@@ -100,13 +103,14 @@ cdef extern from "cuml/ensemble/randomforest.hpp" namespace "ML" nogil:
         bool input_row_major
     ) except +
 
-    cdef void fit_treelite[T, L](
+    cdef void fit_rf_regressor[T, L](
         handle_t& handle,
         TreeliteModelHandle* model,
         T* values,
         int n_rows,
         int n_cols,
         L* labels,
+        int n_outputs,
         RF_params params,
         bool* bootstrap_masks,
         T* feature_importances,
@@ -200,6 +204,7 @@ class BaseRandomForestModel(InteropMixin, Base):
             "bootstrap",
             "max_samples",
             "max_depth",
+            "max_leaf_nodes",
             "max_leaves",
             "max_features",
             "n_bins",
@@ -221,7 +226,7 @@ class BaseRandomForestModel(InteropMixin, Base):
             raise UnsupportedOnGPU("`warm_start=True` is not supported")
 
         if model.monotonic_cst is not None:
-            raise UnsupportedOnGPU(f"`monotonic_cst={model.monotonic_cst!r} is not supported")
+            raise UnsupportedOnGPU(f"`monotonic_cst={model.monotonic_cst!r}` is not supported")
 
         if model.ccp_alpha != 0:
             raise UnsupportedOnGPU(f"`ccp_alpha={model.ccp_alpha}` is not supported")
@@ -249,7 +254,7 @@ class BaseRandomForestModel(InteropMixin, Base):
             "min_samples_split": model.min_samples_split,
             "min_samples_leaf": model.min_samples_leaf,
             "max_features": model.max_features,
-            "max_leaves": -1 if model.max_leaf_nodes is None else model.max_leaf_nodes,
+            "max_leaf_nodes": model.max_leaf_nodes,
             "min_impurity_decrease": model.min_impurity_decrease,
             "bootstrap": model.bootstrap,
             "random_state": model.random_state,
@@ -270,7 +275,7 @@ class BaseRandomForestModel(InteropMixin, Base):
             "min_samples_split": self.min_samples_split,
             "min_samples_leaf": self.min_samples_leaf,
             "max_features": self.max_features,
-            "max_leaf_nodes": None if self.max_leaves == -1 else self.max_leaves,
+            "max_leaf_nodes": self._get_max_leaf_nodes(),
             "min_impurity_decrease": self.min_impurity_decrease,
             "bootstrap": self.bootstrap,
             "random_state": self.random_state,
@@ -295,7 +300,7 @@ class BaseRandomForestModel(InteropMixin, Base):
         if hasattr(model, 'oob_prediction_'):
             attrs["oob_prediction_"] = cp.asarray(model.oob_prediction_)
         # Note: feature_importances_ is NOT transferred from sklearn to cuML
-        # because cuML caches the impurity decrease directly (BestMetric()) which
+        # because cuML caches the weighted impurity decrease directly (WeightedImpurityDecrease()) which
         # is not available in sklearn models created via treelite export
         return attrs
 
@@ -330,6 +335,7 @@ class BaseRandomForestModel(InteropMixin, Base):
         bootstrap=True,
         max_samples=1.0,
         max_depth=None,
+        max_leaf_nodes=None,
         max_leaves=-1,
         max_features='sqrt',
         n_bins=128,
@@ -350,6 +356,7 @@ class BaseRandomForestModel(InteropMixin, Base):
         self.bootstrap = bootstrap
         self.max_samples = max_samples
         self.max_depth = max_depth
+        self.max_leaf_nodes = max_leaf_nodes
         self.max_leaves = max_leaves
         self.max_features = max_features
         self.n_bins = n_bins
@@ -360,6 +367,32 @@ class BaseRandomForestModel(InteropMixin, Base):
         self.random_state = random_state
         self.n_streams = n_streams
         self.oob_score = oob_score
+
+    def _get_max_leaf_nodes(self):
+        # Resolve at use time so set_params and sklearn.clone retain the
+        # constructor parameters.
+        max_leaf_nodes = self.max_leaf_nodes
+        if max_leaf_nodes is not None and (
+            not isinstance(max_leaf_nodes, numbers.Integral)
+            or max_leaf_nodes < 2
+        ):
+            raise ValueError(
+                "max_leaf_nodes must be an integer of at least 2 or None; "
+                f"got {max_leaf_nodes!r}"
+            )
+        if self.max_leaves != -1 and max_leaf_nodes is not None:
+            raise ValueError(
+                "Only one of `max_leaves` and `max_leaf_nodes` may be set "
+                "to a non-default value. Use `max_leaf_nodes` only."
+            )
+        if self.max_leaves != -1:
+            warnings.warn(
+                "`max_leaves` was deprecated in 26.12 and will be "
+                "removed in 27.02. Use `max_leaf_nodes` instead.",
+                FutureWarning,
+            )
+            max_leaf_nodes = self.max_leaves
+        return max_leaf_nodes
 
     def __getstate__(self):
         state = self.__dict__.copy()
@@ -413,6 +446,10 @@ class BaseRandomForestModel(InteropMixin, Base):
             A forest inference model which can be used to perform
             inferencing on the random forest model.
         """
+        handle = get_handle()
+        cdef handle_t* handle_ = <handle_t*><uintptr_t>handle.getHandle()
+        cdef cudaStream_t stream = handle_.get_stream().get()
+
         check_is_fitted(self)
 
         return nvforest.load_from_treelite_model(
@@ -421,8 +458,32 @@ class BaseRandomForestModel(InteropMixin, Base):
             layout=layout,
             default_chunk_size=default_chunk_size,
             align_bytes=align_bytes,
-            handle=get_handle(),
+            stream=Stream.from_handle(<uintptr_t>stream),
         )
+
+    def _fit(self, X, y, sample_weight=None):
+        """Prepare inputs once and coordinate validation across Dask workers."""
+        validation_error = None
+        try:
+            X, y, sample_weight = self._prepare_fit_inputs(X, y, sample_weight)
+            if (
+                hasattr(self, "_distributed_n_rows")
+                and not self.bootstrap
+                and sample_weight is not None
+                and sample_weight.sum().item() <= 0.0
+            ):
+                raise ValueError(
+                    "Rank-local sample weights must sum to a positive value"
+                )
+        except Exception as error:
+            validation_error = error
+
+        if self._allreduce_validation_status(validation_error is not None):
+            if validation_error is not None:
+                raise validation_error
+            raise RuntimeError("Input validation failed on another worker")
+
+        return self._fit_forest(X, y, sample_weight=sample_weight)
 
     def _fit_forest(self, X, y, sample_weight=None):
         cdef bool is_classifier = self._estimator_type == "classifier"
@@ -440,6 +501,7 @@ class BaseRandomForestModel(InteropMixin, Base):
         )
         cdef level_enum verbose = <level_enum> self._verbose_level
         cdef int n_classes = self.n_classes_ if is_classifier else 0
+        cdef int n_outputs = 1 if is_classifier or y.ndim == 1 else y.shape[1]
         cdef bool input_row_major = not X.flags.f_contiguous
 
         cdef int max_depth_c
@@ -454,6 +516,9 @@ class BaseRandomForestModel(InteropMixin, Base):
             )
         else:
             max_depth_c = max_depth
+
+        max_leaf_nodes = self._get_max_leaf_nodes()
+        cdef int max_leaves_c = -1 if max_leaf_nodes is None else max_leaf_nodes
 
         # Validate OOB score parameter
         if callable(self.oob_score):
@@ -506,7 +571,7 @@ class BaseRandomForestModel(InteropMixin, Base):
 
         cdef RF_params params = set_rf_params(
             max_depth_c,
-            self.max_leaves,
+            max_leaves_c,
             max_features,
             n_bins,
             min_samples_leaf,
@@ -545,7 +610,7 @@ class BaseRandomForestModel(InteropMixin, Base):
         with nogil:
             if is_classifier:
                 if is_float32:
-                    fit_treelite(
+                    fit_rf_classifier(
                         handle_[0],
                         &tl_handle,
                         <float*> X_ptr,
@@ -561,7 +626,7 @@ class BaseRandomForestModel(InteropMixin, Base):
                         input_row_major
                     )
                 else:
-                    fit_treelite(
+                    fit_rf_classifier(
                         handle_[0],
                         &tl_handle,
                         <double*> X_ptr,
@@ -578,13 +643,14 @@ class BaseRandomForestModel(InteropMixin, Base):
                     )
             else:
                 if is_float32:
-                    fit_treelite(
+                    fit_rf_regressor(
                         handle_[0],
                         &tl_handle,
                         <float*> X_ptr,
                         n_rows,
                         n_cols,
                         <float*> y_ptr,
+                        n_outputs,
                         params,
                         bootstrap_masks_ptr,
                         <float*> feature_importances_ptr,
@@ -593,13 +659,14 @@ class BaseRandomForestModel(InteropMixin, Base):
                         input_row_major
                     )
                 else:
-                    fit_treelite(
+                    fit_rf_regressor(
                         handle_[0],
                         &tl_handle,
                         <double*> X_ptr,
                         n_rows,
                         n_cols,
                         <double*> y_ptr,
+                        n_outputs,
                         params,
                         bootstrap_masks_ptr,
                         <double*> feature_importances_ptr,
@@ -630,7 +697,7 @@ class BaseRandomForestModel(InteropMixin, Base):
             self._n_samples if self.max_samples is None
             else max(round(self._n_samples * self.max_samples), 1)
         )
-        self.n_outputs_ = 1
+        self.n_outputs_ = n_outputs
         self._treelite_model_bytes = <bytes>(tl_bytes[:tl_bytes_len])
         # Reload nvforest model
         self._nvforest_model = self.as_nvforest()
@@ -715,15 +782,14 @@ class BaseRandomForestModel(InteropMixin, Base):
         """
         # Get per-tree predictions using nvForest
         nvforest_model = self._get_inference_nvforest_model()
-        # Per tree predictions shape: (n_samples, n_trees) for regression
-        #                          or (n_samples, n_trees, n_classes) for classification
+        # Per-tree predictions have an extra output dimension for vector
+        # regression and classification, but not for scalar regression.
         per_tree_preds = nvforest_model.predict_per_tree(X)
 
         n_samples = X.shape[0]
 
         # Determine output shape based on prediction dimensionality
-        # For regression: (n_samples,)
-        # For classification: (n_samples, n_classes)
+        # Preserve any target/class dimension after the tree dimension.
         output_shape = (n_samples,) + per_tree_preds.shape[2:]
         oob_predictions = cp.zeros(output_shape, dtype=cp.float64, order="C")
         oob_counts = cp.zeros(n_samples, dtype=cp.int32, order="C")
@@ -787,25 +853,26 @@ class BaseRandomForestModel(InteropMixin, Base):
                     r2_score(y_valid, predictions_valid)
                 )
             else:
-                y_valid = y_valid.astype(cp.float64, copy=False)
-                local_mean_stats = cp.empty(2, dtype=cp.float64)
-                local_mean_stats[0] = y_valid.sum()
-                local_mean_stats[1] = y_valid.size
+                y_valid = y_valid.astype(cp.float64, copy=False).reshape(
+                    -1, self.n_outputs_
+                )
+                predictions_valid = predictions_valid.reshape(-1, self.n_outputs_)
+                # Reduce target sums and the number of valid rows, not elements.
+                local_mean_stats = cp.empty(self.n_outputs_ + 1, dtype=cp.float64)
+                local_mean_stats[:-1] = y_valid.sum(axis=0)
+                local_mean_stats[-1] = y_valid.shape[0]
                 mean_stats = self._allreduce_oob_stats(local_mean_stats)
-                global_mean = mean_stats[0] / mean_stats[1]
-                local_score_stats = cp.empty(2, dtype=cp.float64)
-                local_score_stats[0] = cp.sum(
-                    (y_valid - predictions_valid) ** 2
-                )
-                local_score_stats[1] = cp.sum(
-                    (y_valid - global_mean) ** 2
-                )
+                global_mean = mean_stats[:-1] / cp.maximum(mean_stats[-1], 1)
+                local_score_stats = cp.stack((
+                    cp.sum((y_valid - predictions_valid) ** 2, axis=0),
+                    cp.sum((y_valid - global_mean) ** 2, axis=0),
+                ))
                 score_stats = self._allreduce_oob_stats(local_score_stats)
-                if score_stats[0] == 0:
-                    self.oob_score_ = 1.0
-                elif score_stats[1] == 0:
-                    self.oob_score_ = 0.0
-                else:
-                    self.oob_score_ = float(
-                        1 - score_stats[0] / score_stats[1]
-                    )
+                numerator, denominator = score_stats
+                # Match r2_score(force_finite=True) independently for each target.
+                scores = cp.ones(self.n_outputs_, dtype=cp.float64)
+                nonzero_error = numerator != 0
+                valid_score = nonzero_error & (denominator != 0)
+                scores[valid_score] = 1 - numerator[valid_score] / denominator[valid_score]
+                scores[nonzero_error & (denominator == 0)] = 0.0
+                self.oob_score_ = float(scores.mean())

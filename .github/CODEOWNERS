@@ -5,6 +5,7 @@
 cpp/               @NVIDIA/cuml-cpp-codeowners
 
 # docs
+/BUILD.md                            @NVIDIA/cuml-cpp-codeowners
 /CONTRIBUTING.md                     @NVIDIA/cuml-python-codeowners
 /README.md                           @NVIDIA/cuml-python-codeowners
 /docs/                               @NVIDIA/cuml-python-codeowners
@@ -13,6 +14,7 @@ cpp/               @NVIDIA/cuml-cpp-codeowners
 #python code owners
 python/            @NVIDIA/cuml-python-codeowners
 /notebooks/        @NVIDIA/cuml-python-codeowners
+/skills/           @NVIDIA/cuml-python-codeowners
 
 #cmake code owners
 CMakeLists.txt @NVIDIA/cuml-cmake-codeowners
@@ -27,6 +29,10 @@ CMakeLists.txt @NVIDIA/cuml-cmake-codeowners
 /.coderabbit.yaml        @NVIDIA/adi-ci-codeowners
 /.yamllint.yaml          @NVIDIA/adi-ci-codeowners
 /ci/                     @NVIDIA/adi-ci-codeowners
+
+# Developer workflow shortcuts and their tests.
+/justfile                    @NVIDIA/cuml-python-codeowners
+/ci/tests/test_justfile.py    @NVIDIA/cuml-python-codeowners
 
 #packaging code owners
 /.pre-commit-config.yaml @NVIDIA/adi-packaging-codeowners

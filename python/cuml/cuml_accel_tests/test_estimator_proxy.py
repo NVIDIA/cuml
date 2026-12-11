@@ -29,6 +29,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.neighbors import NearestNeighbors
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.utils.metadata_routing import MetadataRouter
 
 from cuml.accel import is_proxy
 from cuml.accel.estimator_proxy import ProxyBase
@@ -110,8 +111,8 @@ def test_BaseEstimator__validate_params():
     model = LogisticRegression()
     model._validate_params()
 
-    model.C = "oops"
-    with pytest.raises(Exception, match="C"):
+    model.tol = "oops"
+    with pytest.raises(Exception, match="tol"):
         model._validate_params()
 
 
@@ -146,7 +147,7 @@ def test_init_positional_and_keyword():
 
 
 def test_repr():
-    model = LogisticRegression(C=1.5)
+    model = LogisticRegression(tol=1e-3)
     assert str(model) == str(model._cpu)
     assert repr(model) == repr(model._cpu)
     # smoketest _repr_mimebundle_. It changes per-call, so can't directly compare
@@ -165,7 +166,7 @@ def test_repr():
 
 
 def test_repr_mimebundle():
-    model = LogisticRegression(C=1.5)
+    model = LogisticRegression(tol=1e-3)
     X, y = make_classification()
     # TODO: see https://github.com/NVIDIA/cuml/issues/8212
     try:
@@ -187,7 +188,7 @@ def test_repr_mimebundle():
 def test_repr_mimebundle_display_text():
     """If `display="text"` is configured, no host sync is needed"""
     X, y = make_classification()
-    model = LogisticRegression(C=1.5).fit(X, y)
+    model = LogisticRegression(tol=1e-3).fit(X, y)
     with sklearn.config_context(display="text"):
         # The conditional definition of `_repr_html_` is proxied through
         assert not hasattr(model, "_repr_html_")
@@ -200,7 +201,7 @@ def test_repr_mimebundle_display_text():
 def test_pipeline_repr():
     """sklearn's pretty printer requires you not override __repr__
     for pipelines to repr properly"""
-    model = LogisticRegression(C=1.5)
+    model = LogisticRegression(tol=1e-3)
     pipe = Pipeline([("cls", model)])
     native = Pipeline([("cls", model._cpu)])
     assert str(pipe) == str(native)
@@ -215,12 +216,12 @@ def test_pipeline_repr():
 
 
 def test_dir():
-    params = {"C", "fit_intercept"}
+    params = {"tol", "fit_intercept"}
     attrs = {"n_features_in_", "coef_", "intercept_"}
     methods = {"fit", "predict"}
     private = {"_cpu", "_gpu", "_synced", "_call_method"}
 
-    model = LogisticRegression(C=1.5)
+    model = LogisticRegression(tol=1e-3)
     names = set(dir(model))
     assert names.issuperset(params | methods)
     assert names.isdisjoint(attrs | private)
@@ -233,8 +234,8 @@ def test_dir():
 
 
 def test_getattr():
-    model = LogisticRegression(C=1.5, fit_intercept=False)
-    assert model.C == 1.5
+    model = LogisticRegression(tol=1e-3, fit_intercept=False)
+    assert model.tol == 1e-3
     assert model.fit_intercept is False
 
     # Never proxy through private attributes
@@ -294,7 +295,7 @@ def test_not_implemented_attr_error():
 
 
 def test_setattr():
-    model = LinearRegression()
+    model = ElasticNet()
 
     # Hyperparameters are forwarded to CPU
     model.fit_intercept = False
@@ -343,12 +344,12 @@ def test_delattr():
 
 def test_get_params():
     model = LogisticRegression(
-        C=1.5,
+        tol=1e-3,
         fit_intercept=False,
         solver="newton-cholesky",
     )
     params = model.get_params()
-    assert params["C"] == 1.5
+    assert params["tol"] == 1e-3
     assert not params["fit_intercept"]
     assert params["solver"] == "newton-cholesky"
     assert params == model._cpu.get_params()
@@ -359,7 +360,7 @@ def test_get_params():
 
 
 def test_set_params():
-    model = LinearRegression()
+    model = ElasticNet()
 
     # Hyperparameters are forwarded to CPU
     assert model.set_params(fit_intercept=False) is model
@@ -387,7 +388,7 @@ def test_set_params():
 @pytest.mark.parametrize("fit", [False, True])
 def test_clone(fit):
     model = LogisticRegression(
-        C=1.5,
+        tol=1e-3,
         fit_intercept=False,
         solver="newton-cholesky",
     )
@@ -415,7 +416,7 @@ def test_pickle_proxy_estimator_class():
 
 
 def test_pickle_unfit():
-    model = LogisticRegression(C=1.5, solver="newton-cholesky")
+    model = LogisticRegression(tol=1e-3, solver="newton-cholesky")
 
     model2 = pickle.loads(pickle.dumps(model))
 
@@ -426,7 +427,7 @@ def test_pickle_unfit():
 
 def test_pickle_gpu_fit():
     X, y = make_classification(n_samples=10)
-    model = LogisticRegression(C=1.5, solver="newton-cholesky")
+    model = LogisticRegression(tol=1e-3, solver="newton-cholesky")
     model.fit(X, y)
     # Ensure the test case is one that is GPU accelerated
     assert model._gpu is not None
@@ -444,7 +445,7 @@ def test_pickle_gpu_fit():
 
 def test_pickle_cpu_fit():
     X, y = make_regression(n_samples=10)
-    model = LinearRegression(positive=True)
+    model = ElasticNet(positive=True)
     model.fit(X, y)
     # Ensure the test case is one that isn't GPU accelerated
     assert model._gpu is None
@@ -479,7 +480,7 @@ def test_pickle_cpu_fit_but_params_supported():
 def test_unpickle_cuml_accel_not_active():
     """Unpickling in an process without cuml.accel enabled uses the CPU model"""
     X, y = make_classification(n_samples=10)
-    model = LogisticRegression(C=1.5, solver="newton-cholesky")
+    model = LogisticRegression(tol=1e-3, solver="newton-cholesky")
     model.fit(X, y)
 
     buf = pickle.dumps((model, X, y))
@@ -489,7 +490,7 @@ def test_unpickle_cuml_accel_not_active():
 
         model, X, y = pickle.loads({buf!r})
 
-        assert model.C == 1.5
+        assert model.tol == 1e-3
         assert model.solver == "newton-cholesky"
 
         from cuml.accel import enabled
@@ -526,7 +527,7 @@ def test_unpickle_cuml_accel_not_active():
 def test_unpickle_cuml_not_installed():
     """Unpickling in an environment without cuml installed uses the CPU model"""
     X, y = make_classification(n_samples=10)
-    model = LogisticRegression(C=1.5, solver="newton-cholesky")
+    model = LogisticRegression(tol=1e-3, solver="newton-cholesky")
     model.fit(X, y)
 
     buf = pickle.dumps((model, X, y))
@@ -540,7 +541,7 @@ def test_unpickle_cuml_not_installed():
 
         model, X, y = pickle.loads({buf!r})
 
-        assert model.C == 1.5
+        assert model.tol == 1e-3
         assert model.solver == "newton-cholesky"
 
         # Is a scikit-learn model of expected type
@@ -593,7 +594,7 @@ def test_fit_gpu():
 def test_fit_unsupported_params():
     """Hyperparameters not supported on GPU"""
     X, y = make_regression(n_samples=10)
-    model = LinearRegression(positive=True)
+    model = ElasticNet(positive=True)
     assert model.fit(X, y) is model
     # Fit happened on CPU
     check_is_fitted(model)
@@ -653,7 +654,7 @@ def test_fit_gpu_predict_gpu():
 
 def test_fit_cpu_predict_cpu():
     X, y = make_regression(n_samples=10)
-    model = LinearRegression(positive=True).fit(X, y)
+    model = ElasticNet(positive=True).fit(X, y)
     y_pred = model.predict(X)
     assert isinstance(y_pred, np.ndarray)
     # cpu estimator used
@@ -670,9 +671,9 @@ def test_common_fit_attributes():
 
 def test_fit_validates_params():
     X, y = make_classification()
-    model = LogisticRegression(C="oops")
+    model = LogisticRegression(tol="oops")
 
-    with pytest.raises(Exception, match="C"):
+    with pytest.raises(Exception, match="tol"):
         model.fit(X, y)
 
 
@@ -820,6 +821,13 @@ def test_metadata_routing(metadata_routing, fitted):
 
     # Check default metadata
     routing = model.get_metadata_routing()
+    assert type(routing) is type(model._cpu.get_metadata_routing())
+    assert routing.consumes("fit", ["sample_weight"]) == set()
+    assert routing.consumes("score", ["sample_weight"]) == set()
+    # A MetadataRouter does not expose per-method requests (scikit-learn #34137).
+    # TODO: Replace private request checks with public routing tests (NVIDIA/cuml#8979).
+    if isinstance(routing, MetadataRouter):
+        routing = model._get_metadata_request()
     assert routing.fit.requests.get("sample_weight") is None
     assert routing.score.requests.get("sample_weight") is None
 
@@ -829,6 +837,11 @@ def test_metadata_routing(metadata_routing, fitted):
 
     # Check all different ways sklearn accesses metadata report the same
     def check(routing):
+        assert routing.consumes("fit", ["sample_weight"]) == {"sample_weight"}
+        assert routing.consumes("score", ["sample_weight"]) == set()
+        if isinstance(routing, MetadataRouter):
+            # The direct request is checked separately below.
+            return
         assert routing.fit.requests["sample_weight"] is True
         assert routing.score.requests["sample_weight"] is False
 
@@ -859,8 +872,9 @@ def test_metadata_routing_consumed(metadata_routing):
     lr.set_fit_request(sample_weight=True)
     lr.set_score_request(sample_weight=False)
 
-    search = GridSearchCV(estimator=lr, param_grid={"C": [0.9, 1]})
+    search = GridSearchCV(estimator=lr, param_grid={"tol": [1e-3, 1e-2]})
     search.fit(X, y, sample_weight=weights)
+    assert search.best_estimator_._gpu is not None
 
 
 @requires_array_api
@@ -1015,6 +1029,49 @@ def test_subclass_of_proxy_isnt_accelerated(Base):
     # A subclass instance still identifies as an instance
     assert isinstance(sub_model, Base)
     assert isinstance(sub_model, ProxyBase)
+
+
+requires_callback_metadata = pytest.mark.skipif(
+    "params" not in inspect.signature(LogisticRegression.fit).parameters,
+    reason="requires LogisticRegression.fit with callback metadata routing",
+)
+
+
+@requires_callback_metadata
+@pytest.mark.parametrize("enable_routing", [False, True])
+def test_logistic_regression_rejects_unrouted_fit_params(enable_routing):
+    X, y = make_classification(n_samples=30, random_state=42)
+    model = LogisticRegression()
+    with sklearn.config_context(enable_metadata_routing=enable_routing):
+        # Use the unaccelerated estimator to determine the expected error.
+        with pytest.raises(Exception) as cpu_error:
+            LogisticRegression._cpu_class().fit(X, y, unexpected_metadata=1)
+        with pytest.raises(type(cpu_error.value)) as proxy_error:
+            model.fit(X, y, unexpected_metadata=1)
+
+    assert type(proxy_error.value) is type(cpu_error.value)
+    assert model._gpu is None
+
+
+@requires_callback_metadata
+def test_logistic_regression_routes_fit_params_to_callback(metadata_routing):
+    from sklearn.callback import FitCallback
+
+    received = []
+
+    class Callback(FitCallback):
+        def on_fit_task_begin(
+            self, estimator, context, *, marker=None, **kwargs
+        ):
+            received.append(marker)
+
+    callback = Callback().set_on_fit_task_begin_request(marker="fit_marker")
+    X, y = make_classification(n_samples=30, random_state=42)
+    model = LogisticRegression(solver="lbfgs").set_callbacks(callback)
+
+    assert model.fit(X, y, fit_marker="routed") is model
+    assert model._gpu is None
+    assert received and set(received) == {"routed"}
 
 
 @pytest.mark.skipif(not SKLEARN_19, reason="scikit-learn >= 1.9 required")

@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 import cupy as cp
-import cupyx.scipy.sparse
+import cupyx.scipy.sparse as cp_sp
 import cupyx.scipy.sparse.linalg
 import numpy as np
 
 from cuml.common.doc_utils import generate_docstring
+from cuml.common.sparse import sparse_gram
 from cuml.internals.outputs import mlfunc
 from cuml.internals.validation import check_inputs, check_is_fitted
+from cuml.solvers.nnls import _nnls
 
 
 class LinearPredictMixin:
@@ -111,7 +113,7 @@ def center_and_scale(
     sample_weight_sqrt : cupy.ndarray or None, shape (n_samples,)
         The sqrt of the ``sample_weight``, or None if unweighted.
     """
-    X_is_sparse = cupyx.scipy.sparse.issparse(X)
+    X_is_sparse = cp_sp.issparse(X)
 
     # Ensure 2D
     if X.ndim == 1:
@@ -179,17 +181,59 @@ def cuda_ptr(X):
 
 
 _ridge_transform = cp.ElementwiseKernel(
-    "T x, T s, T alpha",
+    "T x, T s, T alpha, T thresh",
     "T out",
-    "out = s < 1e-10 ? 0 : x * s / (s * s + alpha)",
+    "out = s < thresh ? 0 : x * s / (s * s + alpha)",
     "_ridge_transform",
 )
-_ridge_transform_zero_alpha = cp.ElementwiseKernel(
-    "T x, T s",
+_ridge_transform_no_alpha = cp.ElementwiseKernel(
+    "T x, T s, T thresh",
     "T out",
-    "out = s < 1e-10 ? 0 : x / s",
-    "_ridge_transform_zero_alpha",
+    "out = s < thresh ? 0 : x / s",
+    "_ridge_transform_no_alpha",
 )
+
+
+def _fit_cholesky(X, y, alpha):
+    """Fits a least-squares problem using a cholesky decomposition."""
+    X_is_sparse = cp_sp.issparse(X)
+
+    n_samples, n_features = X.shape
+    n_targets = y.shape[1]
+
+    if dual := n_samples < n_features:
+        N = n_samples
+        A = sparse_gram(X, transpose=True) if X_is_sparse else X.dot(X.T)
+        B = y
+    else:
+        N = n_features
+        A = sparse_gram(X) if X_is_sparse else X.T.dot(X)
+        B = X.T.dot(y)
+
+    def _solve(A, B):
+        """Returns the `w` solution of `A @ w = B`"""
+        with cupyx.errstate(linalg="raise"):
+            coef = cupyx.lapack.posv(A, B)
+        if cp.isnan(coef).any():
+            raise cp.linalg.LinAlgError
+        return coef
+
+    if (alpha == alpha[0]).all():
+        # uniform alpha, only one _solve needed
+        if alpha[0] != 0.0:
+            A.flat[:: N + 1] += alpha[0]
+        coefs = _solve(A, B).T
+    else:
+        coefs = cp.empty((n_targets, N), dtype=X.dtype)
+        A_diag = cp.diag(A)
+        for i in range(n_targets):
+            A.flat[:: N + 1] = A_diag + alpha[i]
+            coefs[i, :] = _solve(A, B[:, i, None]).ravel()
+
+    if dual:
+        coefs = X.T.dot(coefs.T).T
+
+    return coefs
 
 
 def fit_least_squares(
@@ -201,6 +245,7 @@ def fit_least_squares(
     alpha=0.0,
     solver="svd",
     tol=1e-6,
+    rthresh=None,
     max_iter=None,
     may_mutate_X=False,
     may_mutate_y=False,
@@ -220,10 +265,13 @@ def fit_least_squares(
     alpha : float or cp.ndarray
         Ridge regularization strength. Must be a non-negative float. Defaults
         to 0 for no regularization (a LinearRegression).
-    solver : {'svd', 'lsmr'}
+    solver : {'svd', 'cholesky', 'lsmr', 'nnls'}
         The solver to use.
     tol : float
-        Tolerance, used by the LSMR solver.
+        Tolerance, used by the LSMR and NNLS solvers.
+    rthresh : float or None, default=None
+        The relative threshold to use in the SVD solver. If `None`, a fixed
+        threshold is used.
     max_iter : int or None
         Maximum number of iterations, used by the LSMR solver.
     may_mutate_X : bool
@@ -240,9 +288,29 @@ def fit_least_squares(
     n_iter : np.ndarray or None
         The number of solver iterations ran per-target if using the LSMR
         solver, None otherwise.
+    solver : str
+        The actual solver used. May be different from input `solver` if
+        `solver='cholesky'` and a fallback was required.
     """
-    y_1d = y.ndim == 1
+    if solver not in ("cholesky", "svd", "lsmr", "nnls"):
+        raise ValueError(f"Unsupported solver={solver!r}")
 
+    if X_is_sparse := cp_sp.issparse(X):
+        if solver not in ("cholesky", "lsmr"):
+            raise ValueError(f"{solver=!r} doesn't support sparse inputs")
+        if fit_intercept and solver == "cholesky":
+            raise ValueError(
+                "{solver=!r} with sparse X and {fit_intercept=} is not supported"
+            )
+        # Centering and lsmr are much faster with CSR/CSC inputs
+        if X.format not in ("csr", "csc"):
+            X = X.tocsr()
+
+    if solver == "nnls" and sample_weight is not None:
+        # Keep the absolute NNLS tolerance independent of the weight scale.
+        sample_weight = sample_weight / sample_weight.mean()
+
+    y_1d = y.ndim == 1
     X, y, X_offset, y_offset, sqrt_weight = center_and_scale(
         X,
         y,
@@ -256,29 +324,42 @@ def fit_least_squares(
     if cp.isscalar(alpha):
         alpha = cp.full(y.shape[1], alpha, dtype=X.dtype)
 
+    if solver == "cholesky":
+        try:
+            coef = _fit_cholesky(X, y, alpha)
+            n_iter = None
+        except cp.linalg.LinAlgError:
+            # cholesky failed, fallback to a different solver
+            solver = "lsmr" if X_is_sparse else "svd"
+
     if solver == "svd":
-        # Solve using SVD method
         u, s, vh = cp.linalg.svd(X, full_matrices=False)
-        if (alpha == 0).all():
-            # Small optimization in the case of all-zero alpha
-            temp = _ridge_transform_zero_alpha(u.T.dot(y), s[:, None])
+        if rthresh is None:
+            thresh = X.dtype.type(1e-15)
         else:
-            temp = _ridge_transform(u.T.dot(y), s[:, None], alpha)
+            thresh = X.dtype.type(s.max().item() * rthresh)
+            if thresh <= 0:
+                thresh = X.dtype.type(1e-15)
+        if alpha is None or (alpha == 0).all():
+            # Small optimization in the case of all-zero alpha
+            temp = _ridge_transform_no_alpha(u.T.dot(y), s[:, None], thresh)
+        else:
+            temp = _ridge_transform(u.T.dot(y), s[:, None], alpha, thresh)
         coef = vh.T.dot(temp).T
         n_iter = None
     elif solver == "lsmr":
-        if cupyx.scipy.sparse.issparse(X) and fit_intercept:
+        if X_is_sparse and fit_intercept:
             # To keep sparsity, sparse inputs aren't already centered when
             # fitting an intercept. We handle removing the offset within the
             # fit via a LinearOperator.
             if sqrt_weight is None:
-                A = cupyx.scipy.sparse.linalg.LinearOperator(
+                A = cp_sp.linalg.LinearOperator(
                     shape=X.shape,
                     matvec=lambda w: X.dot(w) - w.dot(X_offset),
                     rmatvec=lambda w: X.T.dot(w) - X_offset * w.sum(),
                 )
             else:
-                A = cupyx.scipy.sparse.linalg.LinearOperator(
+                A = cp_sp.linalg.LinearOperator(
                     shape=X.shape,
                     matvec=lambda w: X.dot(w) - sqrt_weight * w.dot(X_offset),
                     rmatvec=lambda w: X.T.dot(w)
@@ -293,7 +374,7 @@ def fit_least_squares(
 
         for i in range(y.shape[1]):
             b = y[:, i]
-            info = cupyx.scipy.sparse.linalg.lsmr(
+            info = cp_sp.linalg.lsmr(
                 A,
                 b,
                 damp=damp[i],
@@ -303,8 +384,13 @@ def fit_least_squares(
             )
             coef[i] = info[0]
             n_iter[i] = info[2]
-    else:
-        raise ValueError(f"Unsupported solver={solver!r}")
+    elif solver == "nnls":
+        # Non-negative least squares: one problem per target, shared X.
+        X = cp.asfortranarray(X)
+        y = cp.asfortranarray(y)
+        coef, _ = _nnls(X, y, compute_rnorm=False, tol=tol)
+        coef = coef.T
+        n_iter = None
 
     if fit_intercept:
         intercept = y_offset - cp.dot(X_offset, coef.T)
@@ -315,4 +401,4 @@ def fit_least_squares(
     if y_1d:
         coef = coef.ravel()
 
-    return coef, intercept, n_iter
+    return coef, intercept, n_iter, solver

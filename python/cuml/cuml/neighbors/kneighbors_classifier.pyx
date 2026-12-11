@@ -92,8 +92,12 @@ class KNeighborsClassifier(ClassifierMixin, FMajorInputTagMixin, NeighborsBase):
             - nlist: (int) number of cells to partition dataset into
             - nprobe: (int) at query time, number of cells used for search
             - M: (int) number of subquantizers
-            - n_bits: (int) bits allocated per subquantizer
+            - n_bits: (int) bits allocated per subquantizer, from 4 to 8
             - usePrecomputedTables : (bool) whether to use precomputed tables
+
+        With the default ``nlist=8``, IVF-PQ requires at least
+        ``2**(n_bits + 1)`` rows in ``X`` (512 for the default ``n_bits=8``).
+        Reducing ``n_bits`` reduces this minimum.
     metric_params : dict, optional (default = None)
         Additional keyword arguments for the metric function.
     n_jobs : int (default = None)
@@ -245,6 +249,7 @@ class KNeighborsClassifier(ClassifierMixin, FMajorInputTagMixin, NeighborsBase):
         # Get KNN results - always get distances to compute weights
         distances, indices = self.kneighbors(X, return_distance=True)
         indices = cp.ascontiguousarray(indices, dtype=cp.int64)
+        self._validate_internal_neighbor_results(distances, indices)
         cdef size_t n_rows = indices.shape[0]
 
         # Allocate array for predictions
@@ -300,6 +305,7 @@ class KNeighborsClassifier(ClassifierMixin, FMajorInputTagMixin, NeighborsBase):
         # Get KNN results - always get distances to compute weights
         distances, indices = self.kneighbors(X, return_distance=True)
         indices = cp.ascontiguousarray(indices, dtype=cp.int64)
+        self._validate_internal_neighbor_results(distances, indices)
         cdef size_t n_rows = indices.shape[0]
 
         if self._y.ndim == 1 or self._y.shape[1] == 1:

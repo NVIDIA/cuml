@@ -6,36 +6,20 @@
 #pragma once
 
 #include "batched-levelalgo/builder.cuh"
-#include "batched-levelalgo/quantiles.cuh"
-#include "treelite_util.h"
 
 #include <cuml/common/logger.hpp>
 #include <cuml/tree/flatnode.h>
 
 #include <raft/core/handle.hpp>
-#include <raft/core/nvtx.hpp>
 #include <raft/util/cudart_utils.hpp>
 
-#include <treelite/c_api.h>
 #include <treelite/tree.h>
 
 #include <algorithm>
-#include <climits>
 #include <cstdint>
 #include <iomanip>
 #include <locale>
-#include <map>
-#include <numeric>
-#include <random>
 #include <vector>
-
-/** check for treelite runtime API errors and assert accordingly */
-
-#define TREELITE_CHECK_RET(call)                                                                 \
-  do {                                                                                           \
-    int status = call;                                                                           \
-    ASSERT(status >= 0, "TREELITE FAIL: call='%s'. Reason:%s\n", #call, TreeliteGetLastError()); \
-  } while (0)
 
 namespace ML {
 
@@ -49,18 +33,6 @@ inline bool is_dev_ptr(const void* p)
   cudaError_t err = cudaPointerGetAttributes(&pointer_attr, p);
   if (err == cudaSuccess) {
     return (pointer_attr.devicePointer || pointer_attr.type == cudaMemoryTypeDevice);
-  } else {
-    err = cudaGetLastError();
-    return false;
-  }
-}
-
-inline bool is_host_ptr(const void* p)
-{
-  cudaPointerAttributes pointer_attr;
-  cudaError_t err = cudaPointerGetAttributes(&pointer_attr, p);
-  if (err == cudaSuccess) {
-    return (pointer_attr.hostPointer || pointer_attr.type == cudaMemoryTypeUnregistered);
   } else {
     err = cudaGetLastError();
     return false;
@@ -105,11 +77,11 @@ std::string get_node_text(const std::string& prefix,
     }
     oss << tree->vector_leaf[idx * tree->num_outputs + tree->num_outputs - 1];
 
-    oss << "], best_metric_val: " << node.BestMetric() << ")";
+    oss << "], best_metric_val: " << node.WeightedImpurityDecrease() << ")";
   } else {
     oss << "("
         << "colid: " << node.ColumnId() << ", quesval: " << node.QueryValue()
-        << ", best_metric_val: " << node.BestMetric() << ")";
+        << ", best_metric_val: " << node.WeightedImpurityDecrease() << ")";
   }
 
   if (!node.IsLeaf()) {
@@ -131,7 +103,7 @@ std::string get_node_json(const std::string& prefix, const TreeMetaDataNode<T, L
   if (!node.IsLeaf()) {
     oss << prefix << "{\"nodeid\": " << idx << ", \"split_feature\": " << node.ColumnId()
         << ", \"split_threshold\": " << to_string_high_precision(node.QueryValue())
-        << ", \"gain\": " << to_string_high_precision(node.BestMetric());
+        << ", \"gain\": " << to_string_high_precision(node.WeightedImpurityDecrease());
     oss << ", \"instance_count\": " << node.InstanceCount();
     oss << ", \"yes\": " << node.LeftChildId() << ", \"no\": " << (node.RightChildId())
         << ", \"children\": [\n";
@@ -154,7 +126,7 @@ std::string get_node_json(const std::string& prefix, const TreeMetaDataNode<T, L
 
 template <class T, class L>
 tl::Tree<T, T> build_treelite_tree(const DT::TreeMetaDataNode<T, L>& rf_tree,
-                                   unsigned int num_class)
+                                   unsigned int leaf_vector_size)
 {
   // First index refers to the cuml node id
   // Second refers to the tl node id
@@ -206,14 +178,14 @@ tl::Tree<T, T> build_treelite_tree(const DT::TreeMetaDataNode<T, L>& rf_tree,
 
       } else {
         auto leaf_begin = rf_tree.vector_leaf.begin() + cuml_node_id * rf_tree.num_outputs;
-        if (num_class == 1) {
+        if (leaf_vector_size == 1) {
           tl_tree.SetLeaf(tl_node_id, *leaf_begin);
         } else {
-          // if rf_tree.num_outputs < num_class, fill the remainder with zero
+          // If rf_tree.num_outputs < leaf_vector_size, fill the remainder with zero.
           // Most likely this happens when a binary classifier is fit with all-0 labels
-          ASSERT(static_cast<unsigned int>(rf_tree.num_outputs) <= num_class,
-                 "num_class too small");
-          std::vector<T> leaf_vector(num_class, T(0));
+          ASSERT(static_cast<unsigned int>(rf_tree.num_outputs) <= leaf_vector_size,
+                 "leaf_vector_size too small");
+          std::vector<T> leaf_vector(leaf_vector_size, T(0));
           std::copy(leaf_begin, leaf_begin + rf_tree.num_outputs, leaf_vector.begin());
           tl_tree.SetLeafVector(tl_node_id, leaf_vector);
         }
@@ -241,7 +213,7 @@ class DecisionTree {
     const std::int64_t nrows,
     const LabelT* labels,
     rmm::device_uvector<std::int64_t>* row_ids,
-    int unique_labels,
+    int n_outputs,
     DecisionTreeParams params,
     uint64_t seed,
     const Quantiles<DataT>& quantiles,
@@ -270,7 +242,7 @@ class DecisionTree {
                                                                              nrows,
                                                                              ncols,
                                                                              row_ids,
-                                                                             unique_labels,
+                                                                             n_outputs,
                                                                              quantiles,
                                                                              row_major)
           .train();
@@ -286,7 +258,7 @@ class DecisionTree {
                                                                      nrows,
                                                                      ncols,
                                                                      row_ids,
-                                                                     unique_labels,
+                                                                     n_outputs,
                                                                      quantiles,
                                                                      row_major)
         .train();
@@ -307,7 +279,7 @@ class DecisionTree {
                                                                          nrows,
                                                                          ncols,
                                                                          row_ids,
-                                                                         unique_labels,
+                                                                         n_outputs,
                                                                          quantiles,
                                                                          row_major)
           .train();
@@ -323,7 +295,7 @@ class DecisionTree {
                                                                  nrows,
                                                                  ncols,
                                                                  row_ids,
-                                                                 unique_labels,
+                                                                 n_outputs,
                                                                  quantiles,
                                                                  row_major)
         .train();
@@ -332,73 +304,17 @@ class DecisionTree {
     }
   }
 
-  template <class DataT, class LabelT>
-  static void predict(const raft::handle_t& handle,
-                      const DT::TreeMetaDataNode<DataT, LabelT>& tree,
-                      const DataT* rows,
-                      std::size_t n_rows,
-                      std::size_t n_cols,
-                      DataT* predictions,
-                      int num_outputs,
-                      rapids_logger::level_enum verbosity)
-  {
-    if (verbosity >= rapids_logger::level_enum::off) { default_logger().set_level(verbosity); }
-    ASSERT(is_host_ptr(rows) && is_host_ptr(predictions),
-           "DT Error: Current impl. expects both input and predictions to be CPU "
-           "pointers.\n");
-
-    ASSERT(tree.sparsetree.size() != 0,
-           "Cannot predict w/ empty tree, tree size %zu",
-           tree.sparsetree.size());
-
-    predict_all(tree, rows, n_rows, n_cols, predictions, num_outputs);
-  }
-
-  template <class DataT, class LabelT>
-  static void predict_all(const DT::TreeMetaDataNode<DataT, LabelT>& tree,
-                          const DataT* rows,
-                          std::size_t n_rows,
-                          std::size_t n_cols,
-                          DataT* preds,
-                          int num_outputs)
-  {
-    for (std::size_t row_id = 0; row_id < n_rows; row_id++) {
-      predict_one(&rows[row_id * n_cols], tree, preds + row_id * num_outputs, num_outputs);
-    }
-  }
-
-  template <class DataT, class LabelT>
-  static void predict_one(const DataT* row,
-                          const DT::TreeMetaDataNode<DataT, LabelT>& tree,
-                          DataT* preds_out,
-                          int num_outputs)
-  {
-    std::size_t idx = 0;
-    auto n          = tree.sparsetree[idx];
-    while (!n.IsLeaf()) {
-      if (row[n.ColumnId()] <= n.QueryValue()) {
-        idx = n.LeftChildId();
-      } else {
-        idx = n.RightChildId();
-      }
-      n = tree.sparsetree[idx];
-    }
-    for (int i = 0; i < num_outputs; i++) {
-      preds_out[i] += tree.vector_leaf[idx * num_outputs + i];
-    }
-  }
-
 };  // End DecisionTree Class
 
 // Class specializations
 template tl::Tree<float, float> build_treelite_tree<float, int>(
-  const DT::TreeMetaDataNode<float, int>& rf_tree, unsigned int num_class);
+  const DT::TreeMetaDataNode<float, int>& rf_tree, unsigned int leaf_vector_size);
 template tl::Tree<double, double> build_treelite_tree<double, int>(
-  const DT::TreeMetaDataNode<double, int>& rf_tree, unsigned int num_class);
+  const DT::TreeMetaDataNode<double, int>& rf_tree, unsigned int leaf_vector_size);
 template tl::Tree<float, float> build_treelite_tree<float, float>(
-  const DT::TreeMetaDataNode<float, float>& rf_tree, unsigned int num_class);
+  const DT::TreeMetaDataNode<float, float>& rf_tree, unsigned int leaf_vector_size);
 template tl::Tree<double, double> build_treelite_tree<double, double>(
-  const DT::TreeMetaDataNode<double, double>& rf_tree, unsigned int num_class);
+  const DT::TreeMetaDataNode<double, double>& rf_tree, unsigned int leaf_vector_size);
 }  // End namespace DT
 
 }  // End namespace ML
