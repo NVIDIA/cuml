@@ -623,7 +623,7 @@ class KMeans(
         ],
         "n_init": [Options("auto"), Int(ge=1)],
         "oversampling_factor": [Float(ge=0)],
-        "max_samples_per_batch": [Int(ge=1)],
+        "max_samples_per_batch": [Int(ge=0)],
         "device_buffer_samples": [Int(ge=0)],
         "init_size": [Int(ge=0)],
     }

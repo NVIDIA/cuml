@@ -12,6 +12,8 @@ import pandas as pd
 import pytest
 
 import cuml
+from cuml.cluster import KMeans
+from cuml.compose import ColumnTransformer
 from cuml.internals.base import Base
 from cuml.internals.outputs import (
     FIT_LIKE_METHODS,
@@ -33,7 +35,6 @@ from cuml.internals.param_validation import (
     validate_params,
 )
 from cuml.linear_model import LogisticRegression, Ridge
-from cuml.linear_model.ridge_mg import RidgeMG
 from cuml.multiclass import OneVsOneClassifier, OneVsRestClassifier
 from cuml.testing.utils import get_all_base_subclasses
 
@@ -388,6 +389,15 @@ def test_multiclass_validates_inner_estimator(meta):
         meta(Ridge(alpha=-0.5)).fit(X, y)
 
 
+def test_column_transformer_validates_inner_estimator():
+    X = np.random.default_rng(0).normal(size=(30, 2))
+    ct = ColumnTransformer([("km", KMeans(init="typo"), [0, 1])])
+    with pytest.raises(
+        InvalidParameterError, match="'init' parameter of KMeans"
+    ):
+        ct.fit(X)
+
+
 @pytest.mark.parametrize("output_type", [None, "cupy", "cudf", "pandas"])
 def test_inner_estimator_output_type_does_not_leak(output_type):
     # A user provided estimator's `output_type` must not change what the
@@ -476,6 +486,7 @@ CONVERTED = sorted(set(ESTIMATORS) - NOT_YET_CONVERTED)
 
 def test_ridge_mg_narrows_constraints():
     # RidgeMG supports a scalar alpha and a subset of Ridge's solvers
+    RidgeMG = pytest.importorskip("cuml.linear_model.ridge_mg").RidgeMG
     validate_params(RidgeMG(handle=None, alpha=0.5, solver="svd"))
     with pytest.raises(
         InvalidParameterError, match="'alpha' parameter of RidgeMG"

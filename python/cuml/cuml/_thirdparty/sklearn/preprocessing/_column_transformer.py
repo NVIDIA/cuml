@@ -35,6 +35,7 @@ from sklearn.utils import Bunch
 
 import cuml
 from cuml.internals.global_settings import _global_settings_data
+from cuml.internals.outputs import exit_internal_context
 from cuml.internals.validation import (
     check_is_fitted,
     check_features,
@@ -326,7 +327,8 @@ def _fit_transform_one(transformer,
     be multiplied by ``weight``.
     """
     with _print_elapsed_time(message_clsname, message):
-        with cuml.using_output_type("cupy"):
+        # Exit the internal context so the user's transformer is validated
+        with exit_internal_context(), cuml.using_output_type("cupy"):
             transformer.accept_sparse = True
             if hasattr(transformer, 'fit_transform'):
                 res = transformer.fit_transform(X, y, **fit_params)
