@@ -170,25 +170,15 @@ class ClassificationObjectiveFunction {
   }
 
   template <typename DatasetT>
-  DI void IncrementHistogram(
-    BinT* histogram, int n_bins, int bin, const DatasetT& dataset, std::int64_t row) const
-  {
-    IncrementHistogram(histogram, n_bins, bin, dataset.labels[row], dataset, row);
-  }
-
-  template <typename DatasetT>
   DI void IncrementHistogram(BinT* histogram,
                              int n_bins,
                              int bin,
-                             LabelT label,
                              const DatasetT& dataset,
-                             std::int64_t row) const
+                             std::int64_t row,
+                             std::int64_t position) const
   {
-    double weight = 1.0;
-    if constexpr (weighted) {
-      weight = dataset.sample_weight == nullptr ? 1.0 : double(dataset.sample_weight[row]);
-    }
-    BinT::IncrementHistogram(histogram, n_bins, bin, label, weight);
+    auto weight = weighted ? dataset.effective_weight(row, position) : 1.0;
+    BinT::IncrementHistogram(histogram, n_bins, bin, dataset.labels[row], weight);
   }
 
   template <bool single_tile, typename DatasetT>
@@ -196,13 +186,19 @@ class ClassificationObjectiveFunction {
                                  int output_begin,
                                  int output_count,
                                  const DatasetT& dataset,
-                                 std::int64_t row) const
+                                 std::int64_t row,
+                                 std::int64_t position) const
   {
     auto label = dataset.labels[row];
     if constexpr (single_tile) {
-      IncrementHistogram(histogram, 1, 0, label, dataset, row);
+      BinT::IncrementHistogram(
+        histogram, 1, 0, label, weighted ? dataset.effective_weight(row, position) : 1.0);
     } else if (label >= output_begin && label - output_begin < output_count) {
-      IncrementHistogram(histogram, 1, 0, label - output_begin, dataset, row);
+      BinT::IncrementHistogram(histogram,
+                               1,
+                               0,
+                               label - output_begin,
+                               weighted ? dataset.effective_weight(row, position) : 1.0);
     }
   }
 
@@ -453,13 +449,14 @@ class RegressionObjectiveFunction {
   }
 
   template <typename DatasetT>
-  DI void IncrementHistogram(
-    BinT* histogram, int n_bins, int bin, const DatasetT& dataset, std::int64_t row) const
+  DI void IncrementHistogram(BinT* histogram,
+                             int n_bins,
+                             int bin,
+                             const DatasetT& dataset,
+                             std::int64_t row,
+                             std::int64_t position) const
   {
-    double weight = 1.0;
-    if constexpr (weighted) {
-      weight = dataset.sample_weight == nullptr ? 1.0 : double(dataset.sample_weight[row]);
-    }
+    auto weight = weighted ? dataset.effective_weight(row, position) : 1.0;
     for (std::int64_t target = 0; target < num_outputs; ++target) {
       auto label = dataset.labels[row + target * dataset.n_rows];
       BinT::IncrementHistogram(histogram + target * n_bins, n_bins, bin, label, weight);
@@ -467,15 +464,16 @@ class RegressionObjectiveFunction {
   }
 
   template <bool single_tile, typename DatasetT>
-  DI void IncrementLeafHistogram(
-    BinT* histogram, int output_begin, int, const DatasetT& dataset, std::int64_t row) const
+  DI void IncrementLeafHistogram(BinT* histogram,
+                                 int output_begin,
+                                 int,
+                                 const DatasetT& dataset,
+                                 std::int64_t row,
+                                 std::int64_t position) const
   {
     // Targets are column-major; each block accumulates exactly one target.
-    auto label    = dataset.labels[row + std::int64_t(output_begin) * dataset.n_rows];
-    double weight = 1.0;
-    if constexpr (weighted) {
-      weight = dataset.sample_weight == nullptr ? 1.0 : double(dataset.sample_weight[row]);
-    }
+    auto label  = dataset.labels[row + std::int64_t(output_begin) * dataset.n_rows];
+    auto weight = weighted ? dataset.effective_weight(row, position) : 1.0;
     BinT::IncrementHistogram(histogram, 1, 0, label, weight);
   }
 
