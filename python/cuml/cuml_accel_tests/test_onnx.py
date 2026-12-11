@@ -35,6 +35,7 @@ except ImportError as exc:
         )
     raise
 ORT_VERSION = Version(ort.__version__)
+SKL2ONNX_VERSION = Version(skl2onnx.__version__)
 
 convert_sklearn = skl2onnx.convert_sklearn
 FloatTensorType = skl2onnx.common.data_types.FloatTensorType
@@ -91,7 +92,9 @@ classifiers = [
     ),
     pytest.param(
         OneVsOneClassifier(LinearSVC(dual="auto")),
-        marks=xfail_skl2onnx_bug,
+        marks=(
+            xfail_skl2onnx_bug if SKL2ONNX_VERSION < Version("1.21.0") else ()
+        ),
         id="OneVsOneClassifier",
     ),
     pytest.param(
