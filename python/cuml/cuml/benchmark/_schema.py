@@ -29,11 +29,14 @@ class DtypeMapping(msgspec.Struct, forbid_unknown_fields=True):
 
 
 class ShapeManifest(msgspec.Struct, forbid_unknown_fields=True):
-    """Specify measured dimensions and training rows required for inference."""
+    """Specify training and held-out populations."""
 
-    rows: PositiveCount
     features: PositiveCount
     train_rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
+    test_rows: PositiveCount | None = None
+    # Recognized only to report an actionable migration error.
+    # TODO: remove after a brief migration period.
+    rows: PositiveCount | msgspec.UnsetType = msgspec.UNSET
 
 
 class DatasetManifest(msgspec.Struct, forbid_unknown_fields=True):
@@ -44,6 +47,13 @@ class DatasetManifest(msgspec.Struct, forbid_unknown_fields=True):
     parameters: dict[str, Any] = msgspec.field(default_factory=dict)
     dtype: ElementType | DtypeMapping = "float32"
     format: Literal["dense", "csr"] = "dense"
+
+
+class ScoringManifest(msgspec.Struct, forbid_unknown_fields=True):
+    """Select a registered quality scorer and its parameters."""
+
+    name: NonEmptyString
+    parameters: dict[str, Any] = msgspec.field(default_factory=dict)
 
 
 class CaseManifest(msgspec.Struct, forbid_unknown_fields=True):
@@ -57,6 +67,7 @@ class CaseManifest(msgspec.Struct, forbid_unknown_fields=True):
     # Omission inherits the suite providers; a list narrows applicability.
     providers: Providers | None = None
     tags: list[str] = msgspec.field(default_factory=list)
+    scoring: ScoringManifest | None = None
     # Required for inference, forbidden for fitting (validated by the loader).
     fit_input_selection: InputSelection | None = None
     # Omission inherits the profile timeout; explicit null disables it.

@@ -31,7 +31,7 @@ from scipy import sparse
 from cuml import benchmark
 from cuml.benchmark import _runner as coordinator
 from cuml.benchmark import _subprocess as runner
-from cuml.benchmark import cli, harness
+from cuml.benchmark import cli, harness, scoring
 from cuml.benchmark._hashing import canonical_json
 from cuml.benchmark._selection import compile_expression, select_plan
 from cuml.benchmark.backends import base as base_backend
@@ -39,7 +39,7 @@ from cuml.benchmark.backends import cuml as cuml_backend
 from cuml.benchmark.backends import get_backend
 from cuml.benchmark.backends.accel import ACCEL_EXTENSION
 from cuml.benchmark.backends.base import Backend, GPUBackend
-from cuml.benchmark.datasets import generate_data
+from cuml.benchmark.datasets import generate_data, partition_data
 from cuml.benchmark.providers import PROVIDERS, Provider, get_provider
 from cuml.benchmark.providers.base import EstimatorSpec
 from cuml.benchmark.schemas import benchmark_result_schema
@@ -82,7 +82,7 @@ def _request(**changes):
         "parameters": {"n_components": 2},
         "dataset": {
             "generator": "matrix",
-            "shape": {"rows": 64, "features": 8},
+            "shape": {"train_rows": 64, "features": 8},
         },
         **changes,
     }
@@ -93,10 +93,12 @@ def _suite(*cases, provider="scikit-learn"):
 
 
 def _benchmark(case, provider="scikit-learn", **kwargs):
+    suite = _suite(case, provider=provider)
     return harness._benchmark_case(
-        _suite(case, provider=provider),
+        suite,
         case,
         implementation_record=PACKAGE,
+        config=suite.provider_spec.configure_estimator(case),
         **kwargs,
     )
 
@@ -174,7 +176,9 @@ def test_invalid_keyword_expression(expression):
 
 def test_keyword_selection_resolved_profiles(document, tmp_path):
     document["profiles"]["standard"]["size_scale"] = 0.5
-    document["cases"][0]["dataset"]["shape"].update(rows=200, features=16)
+    document["cases"][0]["dataset"]["shape"].update(
+        train_rows=200, features=16
+    )
     document["cases"].append(_request(estimator="TruncatedSVD"))
     plan = load_suite(_write_suite(tmp_path, document))
     selected = select_plan(plan, "rows=100 and features=16")
@@ -543,7 +547,7 @@ def test_packaged_suites_are_valid_and_roundtrip():
     "timeout,expected", [("omitted", 10), (None, None), (3, 3)]
 )
 @pytest.mark.parametrize(
-    "scale,partitions", [(0.01, (33, 1, 32)), (0.5, (76, 26, 50))]
+    "scale,partitions", [(0.01, (64, 32, 32)), (0.5, (82, 32, 50))]
 )
 def test_python_and_yaml_resolution_agree(
     document, tmp_path, timeout, expected, scale, partitions
@@ -551,7 +555,7 @@ def test_python_and_yaml_resolution_agree(
     request = document["cases"][0]
     request.update(operation="transform", fit_input_selection=["X"])
     request["dataset"].update(dtype={"X": "float64", "y": "int64"})
-    request["dataset"]["shape"].update(rows=101, train_rows=51)
+    request["dataset"]["shape"].update(test_rows=101, train_rows=51)
     profile = document["profiles"]["standard"]
     profile.update(size_scale=scale, timeout_sec=10)
     if timeout != "omitted":
@@ -591,7 +595,7 @@ def test_python_and_yaml_resolution_agree(
         ("estimator", "incompatible"),
         ("generator", "must not exceed features"),
         ("fit_inputs", "fit_input_selection is required"),
-        ("train_rows", "train_rows is required"),
+        ("test_rows", "test_rows is required"),
         ("duplicate", "duplicate case identity"),
         ("accel_warmup", "at least one warmup"),
     ],
@@ -606,7 +610,7 @@ def test_invalid_suite_requests_are_rejected(
     elif change == "unknown":
         case["dataset"]["shape"]["typo"] = 1
     elif change == "boolean":
-        case["dataset"]["shape"]["rows"] = True
+        case["dataset"]["shape"]["train_rows"] = True
     elif change == "zero":
         profile["repetitions"] = 0
     elif change == "nonfinite":
@@ -617,9 +621,9 @@ def test_invalid_suite_requests_are_rejected(
         case["dataset"].update(
             generator="classification", parameters={"n_informative": 9}
         )
-    elif change in {"fit_inputs", "train_rows"}:
+    elif change in {"fit_inputs", "test_rows"}:
         case["operation"] = "transform"
-        if change == "train_rows":
+        if change == "test_rows":
             case["fit_input_selection"] = ["X"]
     elif change == "duplicate":
         duplicate = copy.deepcopy(case)
@@ -768,6 +772,9 @@ def test_workload_identity_contract():
         == "sha256:af3343fed9b578a2561c486766d45f38dc1a6c6e5bacc5a9477d97f8a8dc1e28"
     )
     request = _request(operation="transform", fit_input_selection=["X"])
+    request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+        "train_rows"
+    ]
     request["dataset"]["shape"]["train_rows"] = 128
     case = resolve_case(request, PROFILE)
     explicit = copy.deepcopy(request)
@@ -842,7 +849,7 @@ def test_generated_inputs_match_workload(
     request = _request(
         dataset={
             "generator": kind,
-            "shape": {"rows": 128, "features": 8},
+            "shape": {"train_rows": 128, "features": 8},
             "dtype": dtype,
             "format": input_format,
             "parameters": parameters,
@@ -909,7 +916,7 @@ def test_generated_dataset_is_independent_of_estimator(
             parameters={},
             dataset={
                 "generator": kind,
-                "shape": {"rows": 64, "features": 8},
+                "shape": {"train_rows": 64, "features": 8},
             },
         ),
         PROFILE,
@@ -948,6 +955,9 @@ def test_estimator_lifecycle_and_inputs(
         request["fit_input_selection"] = (
             ["y"] if selection == ("y",) else ["X", "y"]
         )
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     case = resolve_case(request, {**PROFILE, "warmups": warmups})
     X = np.arange(case.generated_rows * 8).reshape(-1, 8)
@@ -1056,6 +1066,9 @@ def test_only_synchronized_operation_is_timed(monkeypatch, operation):
     request = _request(operation=operation)
     if operation == "predict":
         request.update(fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     result = _benchmark(resolve_case(request, PROFILE))
     assert result["outcome"] == {"status": "success"}
@@ -1271,7 +1284,7 @@ def registered_suite(monkeypatch, tmp_path):
                     parameters={"fail": fail},
                     dataset={
                         "generator": "matrix",
-                        "shape": {"rows": rows, "features": 2},
+                        "shape": {"train_rows": rows, "features": 2},
                     },
                 )
                 for rows, fail in [(32, True), (64, False)]
@@ -1296,6 +1309,52 @@ def _run_cli(manifest, output, *, resume=False):
         ]
         + (["--resume"] if resume else [])
     )
+
+
+def test_provider_configures_each_case_once(registered_suite, monkeypatch):
+    manifest, output, events, state = registered_suite
+    configure_estimator = Provider.configure_estimator
+    prepare_estimator = Provider.prepare_estimator
+    configs = []
+
+    def configure(self, case):
+        decision = replace(
+            configure_estimator(self, case),
+            metadata={"decision": len(configs)},
+        )
+        configs.append(decision)
+        return decision
+
+    @contextlib.contextmanager
+    def prepare(self, decision, runtime):
+        index = decision.metadata["decision"]
+        assert decision is configs[index]
+        events.append(("enter", index))
+        try:
+            with prepare_estimator(self, decision, runtime) as make_estimator:
+                yield make_estimator
+        finally:
+            events.append(("exit", index))
+
+    monkeypatch.setattr(Provider, "configure_estimator", configure)
+    monkeypatch.setattr(Provider, "prepare_estimator", prepare)
+    state["failure"] = RuntimeError("measurement failed")
+    assert _run_cli(manifest, output) == 1
+    artifact = json.loads(output.read_text())
+    run = artifact["run"]["extensions"][harness.EXTENSION]
+    assert len(configs) == len(artifact["results"]) == 2
+    for i, (entry, result) in enumerate(
+        zip(run["execution_plan"], artifact["results"], strict=True)
+    ):
+        assert (
+            entry["decision"]
+            == result["extensions"][harness.EXTENSION]["decision"]
+            == i
+        )
+        assert (
+            events[events.index(("enter", i)) + 1 : events.index(("exit", i))]
+            == [("fit", 32 if i == 0 else 64)] * 2
+        )
 
 
 def test_cli_artifact_checkpoint_and_resume(registered_suite, monkeypatch):
@@ -2064,6 +2123,9 @@ def test_spawned_case_completes(tmp_path, monkeypatch):
     request = _request(
         operation="transform", fit_input_selection=["X"], timeout_sec=60
     )
+    request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+        "train_rows"
+    ]
     request["dataset"]["shape"]["train_rows"] = 32
     case = resolve_case(request, PROFILE)
     output = tmp_path / "artifact.json"
@@ -2132,7 +2194,10 @@ def test_subprocess_failure_preserves_last_phase(
 
     monkeypatch.setattr(harness, "run_in_subprocess", fail)
     case = resolve_case(_request(timeout_sec=10), PROFILE)
-    result = harness._run_case(_suite(case), case, PACKAGE)
+    suite = _suite(case)
+    result = harness._run_case(
+        suite, case, PACKAGE, suite.provider_spec.configure_estimator(case)
+    )
     assert result["outcome"]["status"] == "failed"
     assert result["outcome"]["last_phase"] == "warmup"
     assert result["outcome"]["error"]["type"] == error_type
@@ -2158,7 +2223,7 @@ def _real_backend_smoke(provider, workload, output, *, report_phase):
             dtype="float64",
             parameters={"density": 0.25},
         )
-        request["dataset"]["shape"].update(rows=128, train_rows=128)
+        request["dataset"]["shape"].update(test_rows=128, train_rows=128)
     case = resolve_case(request, {**PROFILE, "repetitions": 1})
     X, _ = generate_data(case)
     provider_spec = get_provider(provider)
@@ -2330,6 +2395,9 @@ def test_native_preparation_precedes_initial_fit_and_timing(monkeypatch):
         harness.time, "perf_counter", lambda: events.append("clock") or 1.0
     )
     request = _request(operation="predict", fit_input_selection=["X", "y"])
+    request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+        "train_rows"
+    ]
     request["dataset"]["shape"]["train_rows"] = 32
     result = _benchmark(resolve_case(request, PROFILE), provider="cuml")
     assert result["outcome"] == {"status": "success"}
@@ -2409,6 +2477,9 @@ def test_dask_inputs_are_persisted_before_execution(monkeypatch, inference):
     request = _request()
     if inference:
         request.update(operation="predict", fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     result = _benchmark(
         resolve_case(request, PROFILE), provider="cuml.dask", client=runtime
@@ -2582,6 +2653,79 @@ def test_dask_input_conversion(estimator):
         cp.testing.assert_array_equal(converted_y.compute(), cp.asarray(y))
 
 
+@pytest.mark.parametrize("operation", ["fit", "kneighbors"])
+@pytest.mark.parametrize("policy", ["defaults", "parallel-defaults"])
+def test_sklearn_policy_respects_operation_and_declared_algorithm(
+    operation, policy
+):
+    parameters = {"n_neighbors": 3, "algorithm": "kd_tree"}
+    request = _request(
+        estimator="NearestNeighbors",
+        parameters=parameters,
+        operation=operation,
+    )
+    if operation == "kneighbors":
+        request["fit_input_selection"] = ["X"]
+        request["dataset"]["shape"]["train_rows"] = 32
+        request["dataset"]["shape"]["test_rows"] = 64
+    case = resolve_case(request, PROFILE)
+    suite = replace(_suite(case), policy_name=policy)
+    result = harness._benchmark_case(
+        suite,
+        case,
+        implementation_record=PACKAGE,
+        config=suite.provider_spec.configure_estimator(case),
+    )
+    settings = (
+        {"n_jobs": -1}
+        if (operation, policy) == ("kneighbors", "parallel-defaults")
+        else {}
+    )
+    assert result["outcome"]["status"] == "success"
+    assert result["parameters"]["declared"] == parameters
+    assert result["parameters"]["effective"]["algorithm"] == "kd_tree"
+    assert result["parameters"]["effective"]["n_jobs"] == settings.get(
+        "n_jobs"
+    )
+    assert (
+        result["extensions"][harness.EXTENSION]["policy_parameters"]
+        == settings
+    )
+
+
+def test_sklearn_policy_owns_parallelism(document, tmp_path):
+    document["cases"][0]["parameters"]["n_jobs"] = 2
+    with pytest.raises(
+        SuiteError, match="controlled by the scikit-learn policy"
+    ):
+        load_suite(
+            _write_suite(tmp_path, document), providers=["scikit-learn"]
+        )
+
+
+@pytest.mark.parametrize(
+    "estimator",
+    [
+        "RandomForestClassifier",
+        "RandomForestRegressor",
+        "NearestNeighbors",
+        "DBSCAN",
+    ],
+)
+def test_policy_workloads_match_across_providers(estimator):
+    suites = [
+        load_suite(SUITES / "estimators.yaml", "standard", [provider]).runs[0]
+        for provider in ("scikit-learn", "cuml", "cuml.accel", "cuml.dask")
+    ]
+    identities = []
+    for suite in suites:
+        cases = [case for case in suite.cases if case.estimator == estimator]
+        assert len(cases) == 3
+        assert all("n_jobs" not in case.parameters for case in cases)
+        identities.append({case.workload().digest() for case in cases})
+    assert all(ids == identities[0] for ids in identities)
+
+
 @pytest.mark.parametrize("distributed", [False, True])
 def test_distributed_effective_parameters_are_an_object(distributed):
     parameters = (
@@ -2598,11 +2742,9 @@ def test_distributed_effective_parameters_are_an_object(distributed):
             assert deep is False
             return parameters
 
-    prepared = harness._PreparedCase(Estimator, (), None)
-    case = resolve_case(_request(), PROFILE)
     result = {"parameters": {"effective": {}}}
-    harness._construct_estimator(
-        get_backend("cuml.dask"), prepared, case, None, result
+    harness._record_effective_parameters(
+        get_backend("cuml.dask"), Estimator(), result
     )
     expected = parameters[0] if distributed else parameters
     assert result["parameters"]["effective"] == expected
@@ -2612,7 +2754,6 @@ def test_dask_dbscan_uses_local_input(monkeypatch):
     case = resolve_case(_request(estimator="DBSCAN"), PROFILE)
     X = np.zeros((64, 8), dtype=np.float32)
     y = np.zeros(64, dtype=np.int64)
-    spec = get_provider("cuml.dask").estimator_spec(case.estimator)
     backend = get_backend("cuml.dask")
     monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
     monkeypatch.setattr(
@@ -2625,11 +2766,9 @@ def test_dask_dbscan_uses_local_input(monkeypatch):
     monkeypatch.setattr(
         backend, "prepare_inputs", lambda inputs, client: inputs
     )
-    monkeypatch.setattr(backend, "load_estimator", lambda spec: object)
-    prepared = harness._prepare_case(
-        _suite(case, provider="cuml.dask"), case, spec
-    )
-    assert prepared.operation_args[0] is X
+    prepared = harness._prepare_case(_suite(case, provider="cuml.dask"), case)
+    assert prepared.fit_args[0] is X
+    assert prepared.inference_args == ()
 
 
 @pytest.mark.parametrize("count", [0, 1])
@@ -3137,6 +3276,9 @@ def test_harness_converts_selected_host_partitions(monkeypatch, inference):
     request = _request()
     if inference:
         request.update(operation="predict", fit_input_selection=["X", "y"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
         request["dataset"]["shape"]["train_rows"] = 32
     case = resolve_case(request, PROFILE)
     X = np.arange(case.generated_rows * 8).reshape(-1, 8)
@@ -3166,33 +3308,28 @@ def test_harness_converts_selected_host_partitions(monkeypatch, inference):
         RecordingProvider(provider.backend, provider.catalog),
     )
     monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
-    monkeypatch.setattr(
-        provider.backend, "load_estimator", lambda spec: object
-    )
     prepared = harness._prepare_case(
         _suite(case),
         case,
-        provider.estimator_spec("PCA"),
         client,
     )
-    assert prepared.estimator_class is object
     assert len(preparation_calls) == 1
     assert len(preparation_calls[0]) == (3 if inference else 1)
     for actual, (_, original) in zip(preparation_calls[0], calls, strict=True):
         np.testing.assert_array_equal(actual, original + 1)
     assert [role for role, _ in calls] == (
-        ["X", "X", "y"] if inference else ["X"]
+        ["X", "y", "X"] if inference else ["X"]
     )
-    measured_X = X[32:] if inference else X
-    np.testing.assert_array_equal(calls[0][1], measured_X)
-    np.testing.assert_array_equal(prepared.operation_args[0], measured_X + 11)
+    training_X = X[:32] if inference else X
+    np.testing.assert_array_equal(calls[0][1], training_X)
+    np.testing.assert_array_equal(prepared.fit_args[0], training_X + 11)
     if inference:
-        np.testing.assert_array_equal(calls[1][1], X[:32])
-        np.testing.assert_array_equal(calls[2][1], y[:32])
-        np.testing.assert_array_equal(prepared.fit_args[0], X[:32] + 11)
+        np.testing.assert_array_equal(calls[1][1], y[:32])
+        np.testing.assert_array_equal(calls[2][1], X[32:])
         np.testing.assert_array_equal(prepared.fit_args[1], y[:32] + 11)
+        np.testing.assert_array_equal(prepared.inference_args[0], X[32:] + 11)
     else:
-        assert prepared.fit_args is None
+        assert prepared.inference_args == ()
 
 
 @pytest.mark.parametrize("shape", [(64, 8), (64,)])
@@ -3231,3 +3368,430 @@ def test_structural_conversion_contract(provider, representation):
         converted = converted.toarray()
     np.testing.assert_array_equal(converted, value)
     assert converted.dtype == value.dtype
+
+
+def test_reconstruction_metric_known_error():
+    from cuml.benchmark.metrics import reconstruction
+
+    # Input norm is 5; residual norm is 2.5.
+    (metric,) = reconstruction(
+        X=np.array([[3.0, 4.0]]),
+        reconstructed=np.array([[1.5, 2.0]]),
+        parameters={},
+    )
+    assert metric["value"] == pytest.approx(0.5)
+    assert metric["direction"] == "lower_is_better"
+
+
+def test_projection_metric_known_distortion():
+    from cuml.benchmark.metrics import projection
+
+    # Doubling coordinates doubles every nonzero distance: |2 / 1 - 1| = 1.
+    X = np.array([[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]])
+    (metric,) = projection(X=X, Z=2 * X, parameters={"pairs": 16})
+    assert metric["value"] == pytest.approx(1.0)
+    assert metric["direction"] == "lower_is_better"
+
+
+def test_covariance_metric_known_likelihood():
+    from cuml.benchmark.metrics import covariance
+
+    # Sigma = [[2, 1], [1, 2]] has determinant 3 and inverse
+    # (1/3) * [[2, -1], [-1, 2]]. Centered samples (1, 0) and
+    # (0, 2) give quadratic forms 2/3 and 8/3, with mean 5/3.
+    (metric,) = covariance(
+        X=np.array([[2.0, -1.0], [1.0, 1.0]]),
+        covariance=np.array([[2.0, 1.0], [1.0, 2.0]]),
+        location=np.array([1.0, -1.0]),
+        parameters={},
+    )
+    expected = -0.5 * (2 * np.log(2 * np.pi) + np.log(3) + 5 / 3)
+    assert metric["value"] == pytest.approx(expected)
+    assert metric["direction"] == "higher_is_better"
+    assert metric["unit"] == "nats/sample"
+
+
+def test_scoring_to_host_collects_before_transfer():
+    expected = np.arange(4)
+    events = []
+
+    def step(name, output):
+        def convert():
+            events.append(name)
+            return output
+
+        return convert
+
+    device = SimpleNamespace(get=step("get", expected))
+    frame = SimpleNamespace(to_numpy=step("to_numpy", device))
+    distributed = SimpleNamespace(compute=step("compute", frame))
+    assert scoring._to_host(distributed) is expected
+    assert events == ["compute", "to_numpy", "get"]
+    assert scoring._to_host(expected) is expected
+
+
+def _scored_request(name="r2", operation="fit"):
+    estimator, dataset, parameters = {
+        "r2": ("LinearRegression", "regression", {}),
+        "accuracy": (
+            "LogisticRegression",
+            "classification",
+            {"max_iter": 200},
+        ),
+        "adjusted_rand": (
+            "KMeans",
+            "blobs",
+            {"n_clusters": 5, "random_state": 42},
+        ),
+    }[name]
+    request = _request(
+        estimator=estimator,
+        dataset={
+            "generator": dataset,
+            "shape": {"train_rows": 128, "test_rows": 64, "features": 8},
+        },
+        parameters=parameters,
+        operation=operation,
+        input_selection=["X"] if name == "adjusted_rand" else ["X", "y"],
+        scoring={"name": name},
+    )
+    if operation == "predict":
+        request["fit_input_selection"] = request["input_selection"]
+        request["input_selection"] = ["X"]
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
+        request["dataset"]["shape"]["train_rows"] = 128
+    return request
+
+
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+def test_scored_workloads_require_test_rows(operation):
+    request = _scored_request(operation=operation)
+    request["dataset"]["shape"].pop("test_rows")
+    with pytest.raises(SuiteError, match="test_rows is required"):
+        resolve_case(request, PROFILE)
+
+
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+@pytest.mark.parametrize("scored", [False, True])
+def test_prepared_argument_bundles(monkeypatch, operation, scored):
+    request = _scored_request(operation=operation)
+    if not scored:
+        request.pop("scoring")
+    case = resolve_case(request, PROFILE)
+    provider = get_provider("scikit-learn")
+    X, y = generate_data(case)
+    monkeypatch.setattr(harness, "generate_data", lambda case: (X, y))
+    converted = []
+
+    def convert(value, **kwargs):
+        converted.append(value)
+        return value
+
+    monkeypatch.setattr(provider.backend, "convert_data", convert)
+    batches = []
+
+    def prepare(inputs, client):
+        batches.append(inputs)
+        return tuple(np.asarray(value) + 10 for value in inputs)
+
+    monkeypatch.setattr(provider.backend, "prepare_inputs", prepare)
+    prepared = harness._prepare_case(_suite(case), case)
+    assert len(batches) == 1
+    assert len(converted) == 2 + (operation == "predict" or scored)
+    np.testing.assert_array_equal(
+        prepared.fit_args[0], X[: case.training_rows] + 10
+    )
+    np.testing.assert_array_equal(
+        prepared.fit_args[1], y[: case.training_rows] + 10
+    )
+    if operation == "fit":
+        assert prepared.inference_args == ()
+    else:
+        np.testing.assert_array_equal(
+            prepared.inference_args[0], X[case.training_rows :] + 10
+        )
+    if scored:
+        inputs = prepared.scoring_inputs
+        assert inputs is not None
+        np.testing.assert_array_equal(inputs.X, X[case.training_rows :] + 10)
+        np.testing.assert_array_equal(inputs.y_host, y[case.training_rows :])
+        assert np.shares_memory(inputs.y_host, y)
+        if operation == "predict":
+            assert inputs.X is prepared.inference_args[0]
+    else:
+        assert prepared.scoring_inputs is None
+
+
+def test_scoring_split_and_identity():
+    request = _scored_request()
+    case = resolve_case(request, PROFILE)
+    X, y = generate_data(case)
+    partitions = partition_data(case, X, y)
+    assert case.generated_rows == 192
+    np.testing.assert_array_equal(partitions.train["X"], X[:128])
+    np.testing.assert_array_equal(partitions.test["X"], X[128:])
+    np.testing.assert_array_equal(partitions.test["y"], y[128:])
+    assert not np.shares_memory(partitions.train["X"], partitions.test["X"])
+    unscored = resolve_case({**request, "scoring": None}, PROFILE)
+    assert case.workload_id() == unscored.workload_id()
+    changed = copy.deepcopy(request)
+    changed["dataset"]["shape"]["test_rows"] += 1
+    assert case.workload_id() != resolve_case(changed, PROFILE).workload_id()
+    changed = copy.deepcopy(request)
+    changed["scoring"]["parameters"] = {"force_finite": False}
+    assert case.workload_id() == resolve_case(changed, PROFILE).workload_id()
+    scaled = resolve_case(request, {**PROFILE, "size_scale": 0.5})
+    assert scaled.scoring.test_rows == 32
+    assert scaled.training_rows == 64
+
+
+@pytest.mark.parametrize(
+    "change,match",
+    [
+        ({"name": "missing"}, "unknown scorer"),
+        ({"name": "r2", "evaluation_rows": 64}, "unknown field"),
+    ],
+)
+def test_invalid_scoring_configuration(change, match):
+    with pytest.raises(SuiteError, match=match):
+        resolve_case({**_scored_request(), "scoring": change}, PROFILE)
+
+
+@pytest.mark.parametrize("failure", [None, "callback", "synchronization"])
+def test_scoring_outside_timing_and_verification(monkeypatch, failure):
+    case = resolve_case(_scored_request(), PROFILE)
+    backend = get_provider("scikit-learn").backend
+    events = []
+
+    @contextlib.contextmanager
+    def instrumentation(*args):
+        events.append("enter")
+        yield base_backend.VerificationResult()
+        events.append("exit")
+
+    def clock():
+        events.append("clock")
+        return len(events)
+
+    original = scoring.SCORERS["r2"]
+
+    def score(context, parameters):
+        assert events[-3:] == ["clock", "clock", "exit"]
+        events.append("score")
+        if failure == "callback":
+            raise RuntimeError("evaluation failed")
+        return original.callback(context, parameters)
+
+    def synchronize(value=None):
+        if failure == "synchronization" and events[-1] == "score":
+            raise RuntimeError("scoring synchronization failed")
+
+    monkeypatch.setattr(backend, "synchronize", synchronize)
+    monkeypatch.setattr(backend, "instrumentation", instrumentation)
+    monkeypatch.setattr(harness.time, "perf_counter", clock)
+    monkeypatch.setitem(
+        scoring.SCORERS, "r2", replace(original, callback=score)
+    )
+    result = _benchmark(case)
+    assert events.count("score") == (1 if failure else 2)
+    if failure:
+        assert result["outcome"]["last_phase"] == "scoring"
+        assert result["outcome"]["error"]["message"] == (
+            "evaluation failed"
+            if failure == "callback"
+            else "scoring synchronization failed"
+        )
+        assert len(result["observations"]) == 2
+        observation = result["observations"][-1]
+        assert observation["outcome"]["status"] == "failed"
+        assert observation["timings"][0]["value"] == 1
+        assert observation["metrics"] == []
+        suite = _suite(case)
+        configs = [suite.provider_spec.configure_estimator(case)]
+        run = harness._run_record(suite, [], configs)
+        run["software"]["packages"].append(result["implementation"])
+        _validate_artifact(
+            {"schema_version": 2, "run": run, "results": [result]}
+        )
+    else:
+        assert result["outcome"]["status"] == "success"
+        for observation in result["observations"]:
+            if observation["role"] == "measurement":
+                assert observation["metrics"]
+
+
+def test_empty_scoring_results_fail_case(monkeypatch):
+    original = scoring.SCORERS["r2"]
+    monkeypatch.setitem(
+        scoring.SCORERS,
+        "r2",
+        replace(original, callback=lambda context, parameters: []),
+    )
+    result = _benchmark(resolve_case(_scored_request(), PROFILE))
+    assert result["outcome"]["status"] == "failed"
+    assert result["outcome"]["last_phase"] == "scoring"
+    assert (
+        result["outcome"]["error"]["message"] == "scorer returned no metrics"
+    )
+    observation = result["observations"][-1]
+    assert observation["outcome"]["status"] == "failed"
+    assert observation["timings"]
+    assert observation["metrics"] == []
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_nonfinite_scoring_results_fail_case(monkeypatch, value):
+    original = scoring.SCORERS["r2"]
+
+    def score(context, parameters):
+        metrics = original.callback(context, parameters)
+        metrics[0]["value"] = value
+        return metrics
+
+    monkeypatch.setitem(
+        scoring.SCORERS, "r2", replace(original, callback=score)
+    )
+    result = _benchmark(resolve_case(_scored_request(), PROFILE))
+    assert result["outcome"]["last_phase"] == "scoring"
+    assert result["observations"][-1]["timings"]
+    assert result["observations"][-1]["metrics"] == []
+
+
+@pytest.mark.parametrize("change", ["version", "parameters", "disabled"])
+def test_scoring_artifact_and_resume(tmp_path, monkeypatch, change):
+    case = resolve_case(_scored_request(), PROFILE)
+    suite = _suite(case)
+    path = tmp_path / "scoring.json"
+    artifact = harness.run_suite(suite, path)
+    _validate_artifact(artifact)
+    assert (
+        artifact["results"][0]["extensions"][harness.EXTENSION]["scoring"]
+        == case.scoring.descriptor()
+    )
+    descriptor = artifact["results"][0]["extensions"][harness.EXTENSION][
+        "scoring"
+    ]
+    assert descriptor["test_rows"] == case.test_rows
+    assert "evaluation_rows" not in descriptor
+    assert (
+        harness.run_suite(suite, path, resume=True)["results"]
+        == artifact["results"]
+    )
+    if change == "version":
+        original = scoring.SCORERS["r2"]
+        monkeypatch.setitem(
+            scoring.SCORERS,
+            "r2",
+            replace(original, version=original.version + "-changed"),
+        )
+    elif change == "parameters":
+        suite = _suite(
+            replace(
+                case,
+                scoring=replace(
+                    case.scoring, parameters={"force_finite": False}
+                ),
+            )
+        )
+    else:
+        suite = _suite(replace(case, scoring=None))
+    with pytest.raises(SuiteError, match="matching suite"):
+        harness.run_suite(suite, path, resume=True)
+
+
+def test_scoring_inference_reuses_measured_predictions(monkeypatch):
+    case = resolve_case(_scored_request(operation="predict"), PROFILE)
+    from sklearn.linear_model import LinearRegression
+
+    original = LinearRegression.predict
+    calls = []
+
+    def predict(self, X):
+        calls.append(X)
+        return original(self, X)
+
+    monkeypatch.setattr(LinearRegression, "predict", predict)
+    result = _benchmark(case)
+    assert result["outcome"] == {"status": "success"}
+    assert len(calls) == case.warmups + case.repetitions
+
+
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+def test_explicit_dataset_populations(operation):
+    request = _request(operation=operation)
+    request["dataset"]["shape"].update(train_rows=100, test_rows=50)
+    if operation == "predict":
+        request["fit_input_selection"] = ["X"]
+    case = resolve_case(request, PROFILE)
+    assert (case.training_rows, case.test_rows, case.generated_rows) == (
+        100,
+        50,
+        150,
+    )
+    assert case.measured_rows == (100 if operation == "fit" else 50)
+    tiny = resolve_case(request, {**PROFILE, "size_scale": 0.01})
+    assert (tiny.training_rows, tiny.test_rows, tiny.generated_rows) == (
+        32,
+        32,
+        64,
+    )
+
+
+@pytest.mark.parametrize("operation", ["fit", "predict"])
+def test_legacy_rows_migration_guidance(operation):
+    request = _request(operation=operation)
+    request["dataset"]["shape"]["rows"] = 100
+    replacement = "train_rows" if operation == "fit" else "test_rows"
+    with pytest.raises(
+        SuiteError, match=f"replace it with dataset.shape.{replacement}"
+    ):
+        resolve_case(request, PROFILE)
+
+
+@pytest.mark.parametrize("kind", ["dense", "csr", "categorical"])
+@pytest.mark.parametrize(
+    "mode", ["training", "inference", "training-with-test"]
+)
+def test_host_partitions(kind, mode):
+    request = _request()
+    if mode == "inference":
+        request.update(operation="transform", fit_input_selection=["X"])
+        request["dataset"]["shape"]["test_rows"] = request["dataset"]["shape"][
+            "train_rows"
+        ]
+        request["dataset"]["shape"]["train_rows"] = 128
+    if mode == "training-with-test":
+        request["dataset"]["shape"]["test_rows"] = 32
+    if kind == "csr":
+        request["dataset"]["format"] = "csr"
+    elif kind == "categorical":
+        request["dataset"]["generator"] = "categorical"
+    case = resolve_case(request, PROFILE)
+    X, y = generate_data(case)
+    partitions = partition_data(case, X, y)
+    assert partitions.train["X"].shape[0] == case.training_rows
+    if mode == "training":
+        assert partitions.test is None
+        assert partitions.train["X"] is X
+        assert partitions.train["y"] is y
+    else:
+        assert partitions.test["X"].shape[0] == case.test_rows
+
+    def assert_partition(actual, rows):
+        expected_X = X[rows]
+        assert type(actual["X"]) is type(X)
+        if kind == "categorical":
+            pd.testing.assert_frame_equal(actual["X"], expected_X)
+        else:
+            np.testing.assert_array_equal(
+                actual["X"].toarray() if kind == "csr" else actual["X"],
+                expected_X.toarray() if kind == "csr" else expected_X,
+            )
+        np.testing.assert_array_equal(actual["y"], y[rows])
+        assert np.shares_memory(actual["y"], y)
+
+    assert_partition(partitions.train, slice(None, case.training_rows))
+    if partitions.test is not None:
+        assert_partition(partitions.test, slice(case.training_rows, None))

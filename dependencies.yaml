@@ -78,6 +78,8 @@ files:
     includes:
       - cuda_version
       - docs
+      # skl2onnx 1.20 fails to import with sklearn 1.10 (removed PassiveAggressiveClassifier).
+      - sklearn_pre_110
       - py_version
       - depends_on_cuml
       - depends_on_libcuml
@@ -111,6 +113,21 @@ files:
       - py_version
       - test_python
       - test_python_xgboost
+  test_python_accel_umap:
+    output: none
+    includes:
+      - cuda_version
+      - depends_on_cuml
+      - depends_on_cupy
+      - depends_on_libcuml
+      - depends_on_nvforest
+      - depends_on_numba_cuda
+      - depends_on_numba_cuda_mlir
+      - py_version
+      - test_python
+      - test_python_xgboost
+      # UMAP's matching-metric reference tests reject sklearn 1.10.
+      - sklearn_pre_110
   test_python_accel_sklearn:
     output: none
     includes:
@@ -122,6 +139,18 @@ files:
       - py_version
       - test_python
       - test_python_accel_sklearn
+  test_python_accel_sklearn_examples:
+    output: none
+    includes:
+      - cuda_version
+      - depends_on_cuml
+      - depends_on_cupy
+      - depends_on_libcuml
+      - depends_on_nvforest
+      - py_version
+      - test_python
+      - test_python_accel_sklearn
+      - test_python_accel_sklearn_examples
   test_python_dask:
     output: none
     includes:
@@ -178,7 +207,6 @@ files:
       - depends_on_libnvforest
       - depends_on_libraft
       - depends_on_librmm
-      - depends_on_nvforest
       - depends_on_pylibraft
       - depends_on_rmm
       - py_build_cuml
@@ -311,7 +339,6 @@ dependencies:
           - clang-tools==20.1.8
           - llvm-openmp==20.1.8
           - ninja
-          - tomli
   common_build:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
@@ -349,8 +376,7 @@ dependencies:
       - output_types: [conda, requirements, constraints, pyproject]
         packages:
           # skipping Cython 3.2.7 because of https://github.com/cython/cython/issues/7781
-          - &cython cython>=3.2.2,!=3.2.7
-          - treelite==4.8.1
+          - cython>=3.2.2,!=3.2.7
   py_run_cuml:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
@@ -530,6 +556,13 @@ dependencies:
             packages:
               - *ctk_cu13
               - *nvjitlink_cu13
+  # Remove once UMAP's reference tests and skl2onnx support sklearn 1.10.
+  # Keep this out of shared runtime, test, and development dependencies.
+  sklearn_pre_110:
+    common:
+      - output_types: [conda, requirements, constraints]
+        packages:
+          - scikit-learn<1.10
   docs:
     common:
       - output_types: [conda, requirements, constraints]
@@ -668,6 +701,8 @@ dependencies:
               cuda: "12.*"
             packages:
               - cuda-bindings==12.9.3
+              # cuda-core[cu12]>=1.3 requires cuda-bindings>=12.9.8.
+              - cuda-core<1.3
           - matrix:
               dependencies: "oldest"
               cuda: "13.*"
@@ -678,8 +713,6 @@ dependencies:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
         packages:
-          - certifi
-          - *cython
           - hdbscan>=0.8.39
           - hypothesis>=6.0,<7
           - ipython>=7.32.0
@@ -693,18 +726,21 @@ dependencies:
           # https://github.com/giampaolo/psutil/issues/2715
           - psutil!=7.2.2
           - pytest
-          - pytest-benchmark
-          - pytest-cov
           - pytest-xdist
           - pyyaml
           - rfc3339-validator
           - rfc3986-validator
           - *scikit_learn
-          - seaborn
           - umap-learn>=0.5.7,<0.6.1
           - pynndescent
           - lightgbm
           - shap
+      - output_types: conda
+        packages:
+          - &matplotlib_base matplotlib-base
+      - output_types: [pyproject, requirements, constraints]
+        packages:
+          - &matplotlib matplotlib
       - output_types: conda
         packages:
           - cuvs==27.2.*,>=0.0.0a0
@@ -729,6 +765,18 @@ dependencies:
           - matrix: {dependencies: "oldest"}
             packages:
               - scikit-learn==1.6.0
+  test_python_accel_sklearn_examples:
+    common:
+      - output_types: conda
+        # These packages are used by upstream scikit-learn examples cloned
+        # during CI. Their imports may not appear in this repository; check
+        # the upstream examples before removing any of these dependencies.
+        packages:
+          - plotly>=6,<7
+          - polars>=1,<2
+          - pooch>=1,<2
+          - scikit-image
+          - seaborn
   test_python_dask:
     common:
       - output_types: [conda, requirements, constraints, pyproject]
@@ -768,13 +816,12 @@ dependencies:
           - *numpy
           - pandas
           - *scikit_learn
-          - seaborn
       - output_types: conda
         packages:
-          - matplotlib-base
+          - *matplotlib_base
       - output_types: [requirements, constraints]
         packages:
-          - matplotlib
+          - *matplotlib
   depends_on_cuda_core:
     common:
       - output_types: [conda, constraints]
@@ -1093,16 +1140,26 @@ dependencies:
     specific:
       - output_types: [requirements, pyproject]
         matrices:
+          # Keep the pip-installed compiler from shadowing the system toolkit in devcontainers.
+          - matrix:
+              use_cuda_wheels: "false"
+            packages:
+              - *numba_cuda_mlir
           - matrix:
               cuda: "12.*"
               cuda_suffixed: "true"
+              use_cuda_wheels: "true"
             packages:
               - numba-cuda-mlir[cu12]>=0.3.0
           - matrix:
               cuda: "13.*"
               cuda_suffixed: "true"
+              use_cuda_wheels: "true"
             packages:
               - numba-cuda-mlir[cu13]>=0.3.0
+              # The CUDA 13.5 nvcc launcher can shadow the system compiler in build environments.
+              # Cap the metapackage rather than nvidia-cuda-nvcc to avoid pip resolver backtracking.
+              - cuda-toolkit<13.5
           # fallback to numba-cuda-mlir with no extra CUDA packages if
           # 'cuda_suffixed' isn't true
           - matrix:

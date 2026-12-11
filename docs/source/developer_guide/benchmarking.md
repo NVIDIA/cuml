@@ -60,9 +60,10 @@ generators, workload IDs, and resolved `rows=N`, `features=N`, and
 `dtype=TYPE` attributes. Combine terms with lowercase `not`, `and`, `or`, and
 parentheses.
 
-Selection uses measured row counts after profile scaling: `rows: 200` with
-`size_scale: 0.5` matches `rows=100`. Measured row counts are rounded and clamped
-to at least 32; feature counts are unchanged.
+Selection uses measured row counts after profile scaling: `train_rows: 200`
+for fitting or `test_rows: 200` for inference with `size_scale: 0.5` matches
+`rows=100`. Both populations are rounded and clamped to at least 32 rows;
+feature counts are unchanged.
 
 Invalid expressions or no matches exit nonzero. The `--collect-only` option
 reports counts by provider. Resuming requires the same selected cases as the
@@ -87,7 +88,7 @@ cases:
     tags: [clustering]
     dataset:
       generator: blobs
-      shape: {rows: 1024, features: 8}
+      shape: {train_rows: 1024, features: 8}
       dtype: float32
       format: dense
       parameters: {centers: 5, cluster_std: 1.0}
@@ -120,6 +121,18 @@ nonempty subset, for example:
     # ... dataset, operation, input_selection, and parameters ...
 ```
 
+### Select an execution policy
+
+Providers can define their own execution policies. Select one with
+`--policy PROVIDER=NAME` or pass a mapping of provider names to policy names
+as `policies` to `benchmark.run()`. Changing policies preserves workload IDs.
+Resuming a run requires matching policy metadata and resolved settings.
+
+The scikit-learn provider controls `n_jobs` and offers the following policies.
+
+- **`defaults`** uses scikit-learn's execution defaults.
+- **`parallel-defaults`** (default) sets `n_jobs=-1` for select estimators.
+
 ### Compare providers of the same algorithm
 
 Providers are defined in Python by associating an execution backend with an
@@ -149,7 +162,7 @@ cases:
   - estimator: HDBSCAN
     dataset:
       generator: blobs
-      shape: {rows: 1024, features: 8}
+      shape: {train_rows: 1024, features: 8}
       parameters: {centers: 5}
     operation: fit_predict
     input_selection: [X]
@@ -173,6 +186,18 @@ HDBSCAN.
 
 Suite loading validates the manifest structure, inference inputs, provider
 compatibility, and workload IDs before execution.
+
+### Training and test populations
+
+Specify `dataset.shape.train_rows` for training and optional `test_rows` for
+held-out data. Inference and scored fitting require both populations. The
+generator creates their sum and uses the first rows for training, with the
+remaining rows reserved for testing. Both counts are profile-scaled and clamped
+to at least 32 rows.
+Fitting uses training rows inside timing; inference fits outside timing and
+measures the test population. A fitting case with test rows still trains only
+on the training population. Changing either count can change the generated
+training samples and workload ID.
 
 ## Timing and results
 
@@ -215,6 +240,33 @@ Each results file contains:
 Each provider saves its results file after every case, including failures.
 The results JSON Schema is packaged at
 `cuml/benchmark/schemas/benchmark-result.schema.json`.
+
+## Optional quality scoring
+
+Add a registered scorer to a case; omit `scoring` to collect timings only:
+
+```yaml
+scoring:
+  name: r2
+  parameters: {force_finite: false}  # Optional scorer arguments.
+```
+
+Set population sizes in the dataset, independently of the scorer:
+
+```yaml
+dataset:
+  generator: regression
+  shape: {train_rows: 10000, test_rows: 1024, features: 8}
+```
+
+Scoring requires `test_rows`; see
+[Training and test populations](#training-and-test-populations).
+Scoring evaluates the fitted estimator on held-out test inputs. Prediction-based
+scorers (_e.g._, `accuracy`, `r2`, and `adjusted_rand`) reuse the measured output for
+`predict` workloads; other scorers may call additional estimator methods outside
+timing.
+Scoring runs outside timing and records quality metrics alongside each
+measurement. Failing to obtain a requested score fails the case.
 
 ## Resume a run
 

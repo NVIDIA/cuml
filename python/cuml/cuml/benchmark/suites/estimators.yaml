@@ -25,7 +25,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 75600000
+        train_rows: 75600000
+        test_rows: 4096
         features: 16
       parameters:
         n_classes: 2
@@ -38,6 +39,8 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: LogisticRegression
     tags: [balanced]
@@ -45,7 +48,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 9450000
+        train_rows: 9450000
+        test_rows: 4096
         features: 128
       parameters:
         n_classes: 2
@@ -58,6 +62,8 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: LogisticRegression
     tags: [wide]
@@ -65,7 +71,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 2340000
+        train_rows: 2340000
+        test_rows: 4096
         features: 512
       parameters:
         n_classes: 2
@@ -78,6 +85,8 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: LinearRegression
     tags: [thin]
@@ -85,11 +94,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 75600000
+        train_rows: 75600000
+        test_rows: 4096
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: LinearRegression
     tags: [balanced]
@@ -97,11 +109,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 9450000
+        train_rows: 9450000
+        test_rows: 4096
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: LinearRegression
     tags: [wide]
@@ -109,11 +124,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 2340000
+        train_rows: 2340000
+        test_rows: 4096
         features: 512
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: Ridge
     tags: [thin]
@@ -121,11 +139,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 75600000
+        train_rows: 75600000
+        test_rows: 4096
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: Ridge
     tags: [balanced]
@@ -133,11 +154,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 9450000
+        train_rows: 9450000
+        test_rows: 4096
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: Ridge
     tags: [wide]
@@ -145,11 +169,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 2340000
+        train_rows: 2340000
+        test_rows: 4096
         features: 512
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: ElasticNet
     tags: [thin]
@@ -157,13 +184,16 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 151200000
+        train_rows: 151200000
+        test_rows: 4096
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters:
       alpha: 0.1
       l1_ratio: 0.5
+    scoring:
+      name: r2
 
   - estimator: ElasticNet
     tags: [balanced]
@@ -171,13 +201,16 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 18900000
+        train_rows: 18900000
+        test_rows: 4096
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters:
       alpha: 0.1
       l1_ratio: 0.5
+    scoring:
+      name: r2
 
   - estimator: ElasticNet
     tags: [wide]
@@ -185,13 +218,16 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 4680000
+        train_rows: 4680000
+        test_rows: 4096
         features: 512
     operation: fit
     input_selection: [X, y]
     parameters:
       alpha: 0.1
       l1_ratio: 0.5
+    scoring:
+      name: r2
 
   - estimator: Lasso
     tags: [thin]
@@ -199,11 +235,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 151200000
+        train_rows: 151200000
+        test_rows: 4096
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: Lasso
     tags: [balanced]
@@ -211,11 +250,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 18900000
+        train_rows: 18900000
+        test_rows: 4096
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: Lasso
     tags: [wide]
@@ -223,11 +265,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 4680000
+        train_rows: 4680000
+        test_rows: 4096
         features: 512
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: KernelRidge
     tags: [thin]
@@ -235,11 +280,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 1350
+        train_rows: 1350
+        test_rows: 512
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: KernelRidge
     tags: [balanced]
@@ -247,11 +295,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 900
+        train_rows: 900
+        test_rows: 512
         features: 64
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: KernelRidge
     tags: [wide]
@@ -259,11 +310,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 450
+        train_rows: 450
+        test_rows: 512
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: MBSGDRegressor
     tags: [thin]
@@ -271,11 +325,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 36000000
+        train_rows: 36000000
+        test_rows: 4096
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: MBSGDRegressor
     tags: [balanced]
@@ -283,11 +340,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 4500000
+        train_rows: 4500000
+        test_rows: 4096
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: MBSGDRegressor
     tags: [wide]
@@ -295,11 +355,14 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 1080000
+        train_rows: 1080000
+        test_rows: 4096
         features: 512
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: KMeans
     tags: [thin]
@@ -307,7 +370,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 36000000
+        train_rows: 36000000
+        test_rows: 4096
         features: 16
       parameters:
         centers: 8
@@ -318,6 +382,8 @@ cases:
       n_clusters: 8
       max_iter: 300
       n_init: 1
+    scoring:
+      name: adjusted_rand
 
   - estimator: KMeans
     tags: [balanced]
@@ -325,7 +391,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 4500000
+        train_rows: 4500000
+        test_rows: 4096
         features: 128
       parameters:
         centers: 8
@@ -336,6 +403,8 @@ cases:
       n_clusters: 8
       max_iter: 300
       n_init: 1
+    scoring:
+      name: adjusted_rand
 
   - estimator: KMeans
     tags: [wide]
@@ -343,7 +412,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 1350000
+        train_rows: 1350000
+        test_rows: 4096
         features: 512
       parameters:
         centers: 8
@@ -354,6 +424,8 @@ cases:
       n_clusters: 8
       max_iter: 300
       n_init: 1
+    scoring:
+      name: adjusted_rand
 
   - estimator: AgglomerativeClustering
     tags: [thin]
@@ -361,7 +433,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 1800
+        train_rows: 1800
         features: 16
       parameters:
         centers: 8
@@ -378,7 +450,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 900
+        train_rows: 900
         features: 64
       parameters:
         centers: 8
@@ -395,7 +467,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 450
+        train_rows: 450
         features: 128
       parameters:
         centers: 8
@@ -412,7 +484,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 900
+        train_rows: 900
         features: 16
       parameters:
         centers: 8
@@ -431,7 +503,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 675
+        train_rows: 675
         features: 64
       parameters:
         centers: 8
@@ -450,7 +522,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 450
+        train_rows: 450
         features: 128
       parameters:
         centers: 8
@@ -465,12 +537,12 @@ cases:
 
   - estimator: NearestNeighbors
     tags: [thin]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
-        rows: 80000
         train_rows: 720000
+        test_rows: 80000
         features: 16
       parameters:
         centers: 3
@@ -481,749 +553,716 @@ cases:
       n_neighbors: 64
 
   - estimator: NearestNeighbors
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: blobs
       shape:
-        rows: 80000
+        train_rows: 450000
+        test_rows: 50000
+        features: 128
+      parameters:
+        centers: 3
+    operation: kneighbors
+    input_selection: [X]
+    fit_input_selection: [X]
+    parameters:
+      n_neighbors: 64
+
+  - estimator: NearestNeighbors
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 144000
+        test_rows: 16000
+        features: 512
+      parameters:
+        centers: 3
+    operation: kneighbors
+    input_selection: [X]
+    fit_input_selection: [X]
+    parameters:
+      n_neighbors: 64
+
+  - estimator: PCA
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 21600000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: PCA
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 21600000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: reconstruction
+
+  - estimator: PCA
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 10800000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: PCA
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 10800000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: reconstruction
+
+  - estimator: PCA
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 3600000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: PCA
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 3600000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: reconstruction
+
+  - estimator: IncrementalPCA
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 3600000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: IncrementalPCA
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 1800000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: IncrementalPCA
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 450000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: TruncatedSVD
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 21600000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: TruncatedSVD
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 10800000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: TruncatedSVD
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 3600000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: reconstruction
+
+  - estimator: GaussianRandomProjection
+    tags: [thin]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 67500000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: GaussianRandomProjection
+    tags: [thin]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 67500000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: GaussianRandomProjection
+    tags: [balanced]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 16200000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: GaussianRandomProjection
+    tags: [balanced]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 16200000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: GaussianRandomProjection
+    tags: [wide]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 5400000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: GaussianRandomProjection
+    tags: [wide]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 5400000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: SparseRandomProjection
+    tags: [thin]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 22500000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: SparseRandomProjection
+    tags: [thin]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 22500000
+        test_rows: 4096
+        features: 32
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: SparseRandomProjection
+    tags: [balanced]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 5400000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: SparseRandomProjection
+    tags: [balanced]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 5400000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: SparseRandomProjection
+    tags: [wide]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 1800000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 10
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: SparseRandomProjection
+    tags: [wide]
+    providers: [cuml, scikit-learn]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 1800000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      n_components: 25
+    scoring:
+      name: distance_distortion
+      parameters:
+        pairs: 1024
+
+  - estimator: EmpiricalCovariance
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 1800000
+        test_rows: 4096
+        features: 16
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters: {}
+    scoring:
+      name: gaussian_log_likelihood
+
+  - estimator: EmpiricalCovariance
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 450000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters: {}
+    scoring:
+      name: gaussian_log_likelihood
+
+  - estimator: EmpiricalCovariance
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 90000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters: {}
+    scoring:
+      name: gaussian_log_likelihood
+
+  - estimator: LedoitWolf
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 1800000
+        test_rows: 4096
+        features: 16
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters: {}
+    scoring:
+      name: gaussian_log_likelihood
+
+  - estimator: LedoitWolf
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 450000
+        test_rows: 4096
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters: {}
+    scoring:
+      name: gaussian_log_likelihood
+
+  - estimator: LedoitWolf
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 90000
+        test_rows: 4096
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters: {}
+    scoring:
+      name: gaussian_log_likelihood
+
+  - estimator: RandomForestClassifier
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 2970000
+        test_rows: 4096
+        features: 16
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      n_estimators: 20
+    scoring:
+      name: accuracy
+
+  - estimator: RandomForestClassifier
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: classification
+      shape:
         train_rows: 720000
-        features: 16
+        test_rows: 4096
+        features: 128
       parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
     parameters:
-      n_neighbors: 64
-      algorithm: brute
-      n_jobs: -1
+      n_estimators: 20
+    scoring:
+      name: accuracy
 
-  - estimator: NearestNeighbors
-    tags: [balanced]
-    providers: [cuml, cuml.dask]
+  - estimator: RandomForestClassifier
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
-      generator: blobs
+      generator: classification
       shape:
-        rows: 50000
+        train_rows: 180000
+        test_rows: 4096
+        features: 512
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      n_estimators: 20
+    scoring:
+      name: accuracy
+
+  - estimator: RandomForestRegressor
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: regression
+      shape:
         train_rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-
-  - estimator: NearestNeighbors
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 50000
-        train_rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-      algorithm: brute
-      n_jobs: -1
-
-  - estimator: NearestNeighbors
-    tags: [wide]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 16000
-        train_rows: 144000
-        features: 512
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-
-  - estimator: NearestNeighbors
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 16000
-        train_rows: 144000
-        features: 512
-      parameters:
-        centers: 3
-    operation: kneighbors
-    input_selection: [X]
-    fit_input_selection: [X]
-    parameters:
-      n_neighbors: 64
-      algorithm: brute
-      n_jobs: -1
-
-  - estimator: PCA
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 21600000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: PCA
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 21600000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: PCA
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 10800000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: PCA
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 10800000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: PCA
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 3600000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: PCA
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 3600000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: IncrementalPCA
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 3600000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: IncrementalPCA
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 1800000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: IncrementalPCA
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 450000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: TruncatedSVD
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 21600000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: TruncatedSVD
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 10800000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: TruncatedSVD
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 3600000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: GaussianRandomProjection
-    tags: [thin]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 67500000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: GaussianRandomProjection
-    tags: [thin]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 67500000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: GaussianRandomProjection
-    tags: [balanced]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 16200000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: GaussianRandomProjection
-    tags: [balanced]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 16200000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: GaussianRandomProjection
-    tags: [wide]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 5400000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: GaussianRandomProjection
-    tags: [wide]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 5400000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: SparseRandomProjection
-    tags: [thin]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 22500000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: SparseRandomProjection
-    tags: [thin]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 22500000
-        features: 32
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: SparseRandomProjection
-    tags: [balanced]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 5400000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: SparseRandomProjection
-    tags: [balanced]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 5400000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: SparseRandomProjection
-    tags: [wide]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 1800000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 10
-
-  - estimator: SparseRandomProjection
-    tags: [wide]
-    providers: [cuml, scikit-learn]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 1800000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      n_components: 25
-
-  - estimator: EmpiricalCovariance
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 1800000
-        features: 16
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters: {}
-
-  - estimator: EmpiricalCovariance
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters: {}
-
-  - estimator: EmpiricalCovariance
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 90000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters: {}
-
-  - estimator: LedoitWolf
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 1800000
-        features: 16
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters: {}
-
-  - estimator: LedoitWolf
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters: {}
-
-  - estimator: LedoitWolf
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 90000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters: {}
-
-  - estimator: RandomForestClassifier
-    tags: [thin]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: classification
-      shape:
-        rows: 2970000
-        features: 16
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-
-  - estimator: RandomForestClassifier
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 2970000
-        features: 16
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestClassifier
-    tags: [balanced]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: classification
-      shape:
-        rows: 720000
-        features: 128
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-
-  - estimator: RandomForestClassifier
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 720000
-        features: 128
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestClassifier
-    tags: [wide]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: classification
-      shape:
-        rows: 180000
-        features: 512
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-
-  - estimator: RandomForestClassifier
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 180000
-        features: 512
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
-
-  - estimator: RandomForestRegressor
-    tags: [thin]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: regression
-      shape:
-        rows: 450000
+        test_rows: 4096
         features: 16
     operation: fit
     input_selection: [X, y]
     parameters:
       n_estimators: 20
-
-  - estimator: RandomForestRegressor
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 450000
-        features: 16
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
+    scoring:
+      name: r2
 
   - estimator: RandomForestRegressor
     tags: [balanced]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: regression
       shape:
-        rows: 112500
+        train_rows: 112500
+        test_rows: 4096
         features: 128
     operation: fit
     input_selection: [X, y]
     parameters:
       n_estimators: 20
-
-  - estimator: RandomForestRegressor
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 112500
-        features: 128
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
+    scoring:
+      name: r2
 
   - estimator: RandomForestRegressor
     tags: [wide]
-    providers: [cuml, cuml.dask]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
     dataset:
       generator: regression
       shape:
-        rows: 27000
+        train_rows: 27000
+        test_rows: 4096
         features: 512
     operation: fit
     input_selection: [X, y]
     parameters:
       n_estimators: 20
-
-  - estimator: RandomForestRegressor
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 27000
-        features: 512
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      n_estimators: 20
-      n_jobs: -1
+    scoring:
+      name: r2
 
   - estimator: SVC
     tags: [thin]
@@ -1231,327 +1270,314 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 225000
-        features: 16
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      kernel: rbf
-
-  - estimator: SVC
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 225000
-        features: 64
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      kernel: rbf
-
-  - estimator: SVC
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 112500
-        features: 128
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      kernel: rbf
-
-  - estimator: SVR
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 112500
-        features: 16
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      kernel: rbf
-
-  - estimator: SVR
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 112500
-        features: 64
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      kernel: rbf
-
-  - estimator: SVR
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 112500
-        features: 128
-    operation: fit
-    input_selection: [X, y]
-    parameters:
-      kernel: rbf
-
-  - estimator: LinearSVC
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 72000000
-        features: 16
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters: {}
-
-  - estimator: LinearSVC
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 36000000
-        features: 64
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters: {}
-
-  - estimator: LinearSVC
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: classification
-      shape:
-        rows: 18000000
-        features: 128
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: fit
-    input_selection: [X, y]
-    parameters: {}
-
-  - estimator: LinearSVR
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 45000000
-        features: 16
-    operation: fit
-    input_selection: [X, y]
-    parameters: {}
-
-  - estimator: LinearSVR
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 18000000
-        features: 64
-    operation: fit
-    input_selection: [X, y]
-    parameters: {}
-
-  - estimator: LinearSVR
-    tags: [wide]
-    providers: [cuml, scikit-learn, cuml.accel]
-    dataset:
-      generator: regression
-      shape:
-        rows: 9000000
-        features: 128
-    operation: fit
-    input_selection: [X, y]
-    parameters: {}
-
-  - estimator: DBSCAN
-    tags: [thin]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 225000
-        features: 16
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-
-  - estimator: DBSCAN
-    tags: [thin]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 225000
-        features: 16
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-      algorithm: brute
-
-  - estimator: DBSCAN
-    tags: [balanced]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-
-  - estimator: DBSCAN
-    tags: [balanced]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 450000
-        features: 128
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-      algorithm: brute
-
-  - estimator: DBSCAN
-    tags: [wide]
-    providers: [cuml, cuml.dask]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 270000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-
-  - estimator: DBSCAN
-    tags: [wide]
-    providers: [scikit-learn, cuml.accel]
-    dataset:
-      generator: blobs
-      shape:
-        rows: 270000
-        features: 512
-      parameters:
-        centers: 3
-    operation: fit
-    input_selection: [X]
-    parameters:
-      eps: 3
-      min_samples: 2
-      algorithm: brute
-
-  - estimator: KNeighborsClassifier
-    tags: [thin]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: classification
-      shape:
-        rows: 50000
-        train_rows: 450000
-        features: 16
-      parameters:
-        n_classes: 2
-        n_informative: 2
-        n_redundant: 2
-        n_clusters_per_class: 2
-      dtype:
-        X: float32
-        y: int64
-    operation: predict
-    input_selection: [X]
-    fit_input_selection: [X, y]
-    parameters: {}
-
-  - estimator: KNeighborsClassifier
-    tags: [balanced]
-    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
-    dataset:
-      generator: classification
-      shape:
-        rows: 25000
         train_rows: 225000
+        test_rows: 512
+        features: 16
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      kernel: rbf
+    scoring:
+      name: accuracy
+
+  - estimator: SVC
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 225000
+        test_rows: 512
+        features: 64
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      kernel: rbf
+    scoring:
+      name: accuracy
+
+  - estimator: SVC
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 112500
+        test_rows: 512
+        features: 128
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      kernel: rbf
+    scoring:
+      name: accuracy
+
+  - estimator: SVR
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: regression
+      shape:
+        train_rows: 112500
+        test_rows: 512
+        features: 16
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      kernel: rbf
+    scoring:
+      name: r2
+
+  - estimator: SVR
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: regression
+      shape:
+        train_rows: 112500
+        test_rows: 512
+        features: 64
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      kernel: rbf
+    scoring:
+      name: r2
+
+  - estimator: SVR
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: regression
+      shape:
+        train_rows: 112500
+        test_rows: 512
+        features: 128
+    operation: fit
+    input_selection: [X, y]
+    parameters:
+      kernel: rbf
+    scoring:
+      name: r2
+
+  - estimator: LinearSVC
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 72000000
+        test_rows: 4096
+        features: 16
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: accuracy
+
+  - estimator: LinearSVC
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 36000000
+        test_rows: 4096
+        features: 64
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: accuracy
+
+  - estimator: LinearSVC
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 18000000
+        test_rows: 4096
+        features: 128
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: fit
+    input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: accuracy
+
+  - estimator: LinearSVR
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: regression
+      shape:
+        train_rows: 45000000
+        test_rows: 4096
+        features: 16
+    operation: fit
+    input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: r2
+
+  - estimator: LinearSVR
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: regression
+      shape:
+        train_rows: 18000000
+        test_rows: 4096
+        features: 64
+    operation: fit
+    input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: r2
+
+  - estimator: LinearSVR
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel]
+    dataset:
+      generator: regression
+      shape:
+        train_rows: 9000000
+        test_rows: 4096
+        features: 128
+    operation: fit
+    input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: r2
+
+  - estimator: DBSCAN
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 225000
+        features: 16
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      eps: 3
+      min_samples: 2
+
+  - estimator: DBSCAN
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 450000
+        features: 128
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      eps: 3
+      min_samples: 2
+
+  - estimator: DBSCAN
+    tags: [wide]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: blobs
+      shape:
+        train_rows: 270000
+        features: 512
+      parameters:
+        centers: 3
+    operation: fit
+    input_selection: [X]
+    parameters:
+      eps: 3
+      min_samples: 2
+
+  - estimator: KNeighborsClassifier
+    tags: [thin]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 450000
+        test_rows: 50000
+        features: 16
+      parameters:
+        n_classes: 2
+        n_informative: 2
+        n_redundant: 2
+        n_clusters_per_class: 2
+      dtype:
+        X: float32
+        y: int64
+    operation: predict
+    input_selection: [X]
+    fit_input_selection: [X, y]
+    parameters: {}
+    scoring:
+      name: accuracy
+
+  - estimator: KNeighborsClassifier
+    tags: [balanced]
+    providers: [cuml, scikit-learn, cuml.accel, cuml.dask]
+    dataset:
+      generator: classification
+      shape:
+        train_rows: 225000
+        test_rows: 25000
         features: 128
       parameters:
         n_classes: 2
@@ -1565,6 +1591,8 @@ cases:
     input_selection: [X]
     fit_input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: KNeighborsClassifier
     tags: [wide]
@@ -1572,8 +1600,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 10000
         train_rows: 90000
+        test_rows: 10000
         features: 512
       parameters:
         n_classes: 2
@@ -1587,6 +1615,8 @@ cases:
     input_selection: [X]
     fit_input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: KNeighborsRegressor
     tags: [thin]
@@ -1594,13 +1624,15 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 50000
         train_rows: 450000
+        test_rows: 50000
         features: 16
     operation: predict
     input_selection: [X]
     fit_input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: KNeighborsRegressor
     tags: [balanced]
@@ -1608,13 +1640,15 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 25000
         train_rows: 225000
+        test_rows: 25000
         features: 128
     operation: predict
     input_selection: [X]
     fit_input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: KNeighborsRegressor
     tags: [wide]
@@ -1622,13 +1656,15 @@ cases:
     dataset:
       generator: regression
       shape:
-        rows: 10000
         train_rows: 90000
+        test_rows: 10000
         features: 512
     operation: predict
     input_selection: [X]
     fit_input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: r2
 
   - estimator: StandardScaler
     tags: [thin]
@@ -1636,7 +1672,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 189000
+        train_rows: 189000
         features: 128
       parameters:
         n_classes: 2
@@ -1656,7 +1692,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 46800
+        train_rows: 46800
         features: 512
       parameters:
         n_classes: 2
@@ -1676,7 +1712,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 23400
+        train_rows: 23400
         features: 1024
       parameters:
         n_classes: 2
@@ -1696,7 +1732,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 189000
+        train_rows: 189000
         features: 128
       parameters:
         n_classes: 2
@@ -1716,7 +1752,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 46800
+        train_rows: 46800
         features: 512
       parameters:
         n_classes: 2
@@ -1736,7 +1772,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 23400
+        train_rows: 23400
         features: 1024
       parameters:
         n_classes: 2
@@ -1756,7 +1792,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 189000
+        train_rows: 189000
         features: 128
       parameters:
         n_classes: 2
@@ -1776,7 +1812,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 46800
+        train_rows: 46800
         features: 512
       parameters:
         n_classes: 2
@@ -1796,7 +1832,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 23400
+        train_rows: 23400
         features: 1024
       parameters:
         n_classes: 2
@@ -1816,7 +1852,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 180000
+        train_rows: 180000
         features: 128
       parameters:
         n_classes: 2
@@ -1836,7 +1872,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 54000
+        train_rows: 54000
         features: 512
       parameters:
         n_classes: 2
@@ -1856,7 +1892,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 28800
+        train_rows: 28800
         features: 1024
       parameters:
         n_classes: 2
@@ -1876,7 +1912,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 270000
+        train_rows: 270000
         features: 128
       parameters:
         n_classes: 2
@@ -1896,7 +1932,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 63000
+        train_rows: 63000
         features: 512
       parameters:
         n_classes: 2
@@ -1916,7 +1952,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 540
+        train_rows: 540
         features: 1024
       parameters:
         n_classes: 2
@@ -1936,7 +1972,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 1800000
+        train_rows: 1800000
         features: 16
       parameters:
         n_classes: 2
@@ -1957,7 +1993,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 450000
+        train_rows: 450000
         features: 32
       parameters:
         n_classes: 2
@@ -1978,7 +2014,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 360000
+        train_rows: 360000
         features: 64
       parameters:
         n_classes: 2
@@ -1999,7 +2035,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 189000
+        train_rows: 189000
         features: 128
       parameters:
         n_classes: 2
@@ -2019,7 +2055,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 46800
+        train_rows: 46800
         features: 512
       parameters:
         n_classes: 2
@@ -2039,7 +2075,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 23400
+        train_rows: 23400
         features: 1024
       parameters:
         n_classes: 2
@@ -2059,7 +2095,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 189000
+        train_rows: 189000
         features: 128
       parameters:
         n_classes: 2
@@ -2082,7 +2118,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 46800
+        train_rows: 46800
         features: 512
       parameters:
         n_classes: 2
@@ -2105,7 +2141,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 23400
+        train_rows: 23400
         features: 1024
       parameters:
         n_classes: 2
@@ -2128,7 +2164,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 18000
+        train_rows: 18000
         features: 16
       parameters:
         n_classes: 2
@@ -2149,7 +2185,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 4500
+        train_rows: 4500
         features: 64
       parameters:
         n_classes: 2
@@ -2170,7 +2206,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 2250
+        train_rows: 2250
         features: 128
       parameters:
         n_classes: 2
@@ -2191,7 +2227,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 90000
+        train_rows: 90000
         features: 64
       parameters:
         n_classes: 2
@@ -2214,7 +2250,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 22500
+        train_rows: 22500
         features: 256
       parameters:
         n_classes: 2
@@ -2237,7 +2273,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 10800
+        train_rows: 10800
         features: 512
       parameters:
         n_classes: 2
@@ -2259,7 +2295,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 9000000
+        train_rows: 9000000
         features: 16
       parameters:
         n_classes: 2
@@ -2278,7 +2314,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 4500000
+        train_rows: 4500000
         features: 16
       parameters:
         n_classes: 32
@@ -2297,7 +2333,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 1800000
+        train_rows: 1800000
         features: 16
       parameters:
         n_classes: 256
@@ -2316,7 +2352,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 9000000
+        train_rows: 9000000
         features: 16
       parameters:
         n_classes: 2
@@ -2335,7 +2371,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 1800000
+        train_rows: 1800000
         features: 16
       parameters:
         n_classes: 8
@@ -2354,7 +2390,7 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 450000
+        train_rows: 450000
         features: 16
       parameters:
         n_classes: 32
@@ -2374,7 +2410,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 135000
+        train_rows: 135000
         features: 16
       parameters:
         centers: 3
@@ -2388,7 +2424,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 67500
+        train_rows: 67500
         features: 64
       parameters:
         centers: 3
@@ -2402,7 +2438,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 27000
+        train_rows: 27000
         features: 128
       parameters:
         centers: 3
@@ -2415,36 +2451,51 @@ cases:
     providers: [cuml, scikit-learn, cuml.dask]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
-        rows: 18000000
+        train_rows: 18000000
+        test_rows: 4096
         features: 64
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: MultinomialNB
     tags: [balanced]
     providers: [cuml, scikit-learn, cuml.dask]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
-        rows: 5400000
+        train_rows: 5400000
+        test_rows: 4096
         features: 256
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: MultinomialNB
     tags: [wide]
     providers: [cuml, scikit-learn, cuml.dask]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
-        rows: 1800000
+        train_rows: 1800000
+        test_rows: 4096
         features: 1024
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: GaussianNB
     tags: [thin]
@@ -2452,7 +2503,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 9000000
+        train_rows: 9000000
+        test_rows: 4096
         features: 64
       parameters:
         n_classes: 2
@@ -2465,6 +2517,8 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: GaussianNB
     tags: [balanced]
@@ -2472,7 +2526,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 2700000
+        train_rows: 2700000
+        test_rows: 4096
         features: 256
       parameters:
         n_classes: 2
@@ -2485,6 +2540,8 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: GaussianNB
     tags: [wide]
@@ -2492,7 +2549,8 @@ cases:
     dataset:
       generator: classification
       shape:
-        rows: 900000
+        train_rows: 900000
+        test_rows: 4096
         features: 1024
       parameters:
         n_classes: 2
@@ -2505,13 +2563,16 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: KernelDensity
     providers: [cuml, cuml.accel]
     dataset:
       generator: blobs
       shape:
-        rows: 18000
+        train_rows: 18000
+        test_rows: 512
         features: 16
       parameters:
         centers: 3
@@ -2520,13 +2581,15 @@ cases:
     parameters:
       kernel: gaussian
       bandwidth: 1.0
+    scoring:
+      name: log_density
 
   - estimator: LocalOutlierFactor
     providers: [cuml, scikit-learn]
     dataset:
       generator: blobs
       shape:
-        rows: 100000
+        train_rows: 100000
         features: 16
       dtype: float32
     operation: fit
@@ -2538,8 +2601,11 @@ cases:
     providers: [cuml]
     dataset:
       generator: matrix
+      parameters:
+        informative_labels: true
       shape:
-        rows: 180000
+        train_rows: 180000
+        test_rows: 4096
         features: 256
       dtype:
         X: float32
@@ -2547,13 +2613,18 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: ComplementNB
     providers: [cuml]
     dataset:
       generator: positive
+      parameters:
+        informative_labels: true
       shape:
-        rows: 180000
+        train_rows: 180000
+        test_rows: 4096
         features: 256
       dtype:
         X: float32
@@ -2561,15 +2632,19 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: CategoricalNB
     providers: [cuml]
     dataset:
       generator: categorical
       shape:
-        rows: 180000
+        train_rows: 180000
+        test_rows: 4096
         features: 64
       parameters:
+        informative_labels: true
         n_categories: 16
       dtype:
         X: int32
@@ -2577,13 +2652,15 @@ cases:
     operation: fit
     input_selection: [X, y]
     parameters: {}
+    scoring:
+      name: accuracy
 
   - estimator: TargetEncoder
     providers: [cuml]
     dataset:
       generator: categorical
       shape:
-        rows: 180000
+        train_rows: 180000
         features: 16
       parameters:
         n_categories: 64
@@ -2601,7 +2678,7 @@ cases:
     dataset:
       generator: categorical
       shape:
-        rows: 180000
+        train_rows: 180000
         features: 16
       parameters:
         n_categories: 64
@@ -2619,7 +2696,7 @@ cases:
     dataset:
       generator: categorical
       shape:
-        rows: 90000
+        train_rows: 90000
         features: 16
       parameters:
         n_categories: 8
@@ -2637,7 +2714,7 @@ cases:
     dataset:
       generator: categorical
       shape:
-        rows: 450000
+        train_rows: 450000
         features: 32
       parameters:
         n_categories: 64
@@ -2653,7 +2730,7 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 30000
+        train_rows: 30000
         features: 64
     operation: fit_transform
     input_selection: [X]
@@ -2667,7 +2744,8 @@ cases:
     dataset:
       generator: blobs
       shape:
-        rows: 200000
+        train_rows: 200000
+        test_rows: 512
         features: 100
     operation: fit_transform
     input_selection: [X]
@@ -2675,13 +2753,17 @@ cases:
       n_neighbors: 10
       n_components: 2
       random_state: 42
+    scoring:
+      name: trustworthiness
+      parameters:
+        n_neighbors: 5
 
   - estimator: HDBSCAN
     providers: [cuml, scikit-learn, hdbscan, cuml.accel]
     dataset:
       generator: blobs
       shape:
-        rows: 35000
+        train_rows: 35000
         features: 100
     operation: fit_predict
     input_selection: [X]

@@ -66,6 +66,7 @@ def run(
     *,
     profile: str = "standard",
     providers: list[str] | None = None,
+    policies: dict[str, str] | None = None,
     output: str | Path | None = None,
     resume: bool = False,
 ) -> BenchmarkResults:
@@ -80,6 +81,8 @@ def run(
     providers : list of str, optional
         Selected suite providers; defaults to ['cuml']. Suite declaration order
         determines execution order.
+    policies : dict of str to str, optional
+        Select a named tuning policy for each configured provider.
     output : str or Path, optional
         Directory for results and checkpoints. If omitted, results are returned
         in memory and temporary files are removed.
@@ -113,7 +116,10 @@ def run(
             "resume requires an explicit existing output directory"
         )
     plan = load_suite_reference(
-        suite, profile, [DEFAULT_PROVIDER] if providers is None else providers
+        suite,
+        profile,
+        [DEFAULT_PROVIDER] if providers is None else providers,
+        policies,
     )
     if output is not None:
         return _run_plan(plan, Path(output).resolve(), resume=resume)
@@ -210,6 +216,10 @@ def _run_plan(
             "--output",
             str(path),
         ]
+        if provider_run.policy_name:
+            command.extend(
+                ["--policy", f"{provider}={provider_run.policy_name}"]
+            )
         if suite.keyword_expression:
             command.append(f"-k={suite.keyword_expression}")
         if resume and path.exists():
