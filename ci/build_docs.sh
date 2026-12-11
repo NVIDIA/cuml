@@ -27,6 +27,7 @@ rapids-dependency-file-generator \
 
 rapids-mamba-retry env create --yes -f env.yaml -n docs
 conda activate docs
+pip install --no-deps "git+https://github.com/nv-adi-bot/sphinx-llm@fix/markdown-doctree-reuse-html-config"
 
 rapids-print-env
 
@@ -40,7 +41,9 @@ popd
 
 rapids-logger "Build the combined Python and C++ Sphinx documentation"
 pushd docs
-sphinx-build -b dirhtml ./source _html -W
+# Read and write in parallel: executing the notebooks dominates the build.
+# -j 8 replicates cudf case
+sphinx-build -b dirhtml ./source _html -W #-j 8
 mkdir -p "${RAPIDS_DOCS_DIR}/cuml/html"
 mv _html/* "${RAPIDS_DOCS_DIR}/cuml/html"
 popd
