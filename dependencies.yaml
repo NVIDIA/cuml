@@ -78,8 +78,6 @@ files:
     includes:
       - cuda_version
       - docs
-      # skl2onnx 1.20 fails to import with sklearn 1.10 (removed PassiveAggressiveClassifier).
-      - sklearn_pre_110
       - py_version
       - depends_on_cuml
       - depends_on_libcuml
@@ -556,7 +554,7 @@ dependencies:
             packages:
               - *ctk_cu13
               - *nvjitlink_cu13
-  # Remove once UMAP's reference tests and skl2onnx support sklearn 1.10.
+  # Remove once UMAP's reference tests support sklearn 1.10.
   # Keep this out of shared runtime, test, and development dependencies.
   sklearn_pre_110:
     common:
