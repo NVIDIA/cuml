@@ -12,6 +12,8 @@ import dask_cudf
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
+from packaging.version import Version
 from scipy.sparse import csr_matrix
 from sklearn.datasets import make_classification
 from sklearn.linear_model import LogisticRegression as skLR
@@ -19,6 +21,36 @@ from sklearn.metrics import accuracy_score
 
 from cuml.dask.common import utils as dask_utils
 from cuml.testing.utils import array_equal
+
+# `penalty` was deprecated in sklearn 1.8 and removed in 1.10. `C` was
+# deprecated in 1.10 and will be removed in 1.14. Remove these once the
+# minimum supported sklearn version passes them.
+SKLEARN_18 = Version(sklearn.__version__) >= Version("1.8.0.dev0")
+SKLEARN_110 = Version(sklearn.__version__) >= Version("1.10.0.dev0")
+
+
+def make_sklearn_lr(*, alpha, l1_ratio, **kwargs):
+    """Build a scikit-learn ``LogisticRegression`` from the current API.
+
+    Takes the sklearn >= 1.10 parameters (``alpha`` with ``alpha=0`` for no
+    penalty, and ``l1_ratio``) and translates them for older versions:
+    ``alpha`` to ``C = 1 / alpha`` before 1.10, and ``l1_ratio`` to
+    ``penalty`` before 1.8.
+    """
+    if SKLEARN_110:
+        return skLR(alpha=alpha, l1_ratio=l1_ratio, **kwargs)
+
+    C = np.inf if alpha == 0 else 1.0 / alpha
+    if SKLEARN_18:
+        return skLR(C=C, l1_ratio=l1_ratio, **kwargs)
+
+    if alpha == 0:
+        return skLR(penalty=None, **kwargs)
+    if l1_ratio == 0:
+        return skLR(penalty="l2", C=C, **kwargs)
+    if l1_ratio == 1:
+        return skLR(penalty="l1", C=C, **kwargs)
+    return skLR(penalty="elasticnet", l1_ratio=l1_ratio, C=C, **kwargs)
 
 
 @contextmanager
@@ -227,12 +259,11 @@ def _test_lbfgs(
     else:
         raise ValueError(f"unexpected penalty {penalty}")
 
-    sk_model = skLR(
+    sk_model = make_sklearn_lr(
         solver=sk_solver,
         fit_intercept=fit_intercept,
-        penalty=penalty,
-        l1_ratio=l1_ratio,
-        C=C,
+        alpha=0.0 if penalty is None else 1.0 / C,
+        l1_ratio={"l2": 0.0, "l1": 1.0}.get(penalty, l1_ratio or 0.0),
     )
     with ignore_deprecated_lbfgs_params_warning():
         sk_model.fit(X, y)
@@ -502,7 +533,11 @@ def test_sparse_nlp20news(dtype, sparse_text_dataset, client):
 
     from sklearn.linear_model import LogisticRegression as CPULR
 
-    cpu = CPULR(C=20.0, solver="saga")
+    cpu = CPULR(
+        solver="saga",
+        # `C` was deprecated in sklearn 1.10 and will be removed in 1.14
+        **({"alpha": 1 / 20.0} if SKLEARN_110 else {"C": 20.0}),
+    )
     cpu.fit(X_train, y_train)
     cpu_preds = cpu.predict(X_test)
     cpu_score = accuracy_score(y_test, cpu_preds.tolist())
@@ -635,7 +670,6 @@ def test_standardization_on_scaled_dataset(
     n_parts = 2
     tolerance = 0.01
 
-    from sklearn.linear_model import LogisticRegression as CPULR
     from sklearn.model_selection import train_test_split
 
     from cuml.dask.linear_model.logistic_regression import (
@@ -697,12 +731,11 @@ def test_standardization_on_scaled_dataset(
     )
 
     sk_solver = "lbfgs" if penalty == "l2" or penalty is None else "saga"
-    cpu = CPULR(
+    cpu = make_sklearn_lr(
         solver=sk_solver,
         fit_intercept=fit_intercept,
-        penalty=penalty,
-        l1_ratio=l1_ratio,
-        C=C,
+        alpha=0.0 if penalty is None else 1.0 / C,
+        l1_ratio={"l2": 0.0, "l1": 1.0}.get(penalty, l1_ratio or 0.0),
     )
     with ignore_deprecated_lbfgs_params_warning():
         cpu.fit(X_train_scaled, y_train)

@@ -50,6 +50,10 @@ class _RandomForestMixin:
                 )
 
     def _gpu_fit(self, X, y, sample_weight=None):
+        # Check before numeric conversion: sklearn supports string categories
+        # and must validate selectors even when they select no columns.
+        if getattr(self, "categorical_features", None) is not None:
+            raise UnsupportedOnGPU("Categorical features are not supported")
         self._check_inputs(X, y, sample_weight=sample_weight)
         return self._gpu.fit(X, y, sample_weight=sample_weight)
 

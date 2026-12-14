@@ -645,6 +645,10 @@ class ColumnTransformer(TransformerMixin, BaseComposition, BaseEstimator):
         -------
         self
         """
+        # Replace the public collection before resolving names through the
+        # internal (name, transformer) view in BaseComposition._set_params.
+        if 'transformers' in kwargs:
+            self.transformers = kwargs.pop('transformers')
         self._set_params('_transformers', **kwargs)
         return self
 

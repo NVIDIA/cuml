@@ -16,8 +16,11 @@ with the corresponding algorithm in `cpp/src`.
 
 The C++ interfaces are used by cuML's bindings and by some direct libcuml
 consumers. The C++ API currently has no backward-compatibility or deprecation
-guarantee. Describe behavior and preconditions precisely, keep changes focused,
-and clearly describe consequential API changes during review.
+guarantee. Describe behavior and preconditions precisely and keep changes focused.
+PR authors should explicitly describe consequential API changes, including
+compatibility implications and any required migration steps.
+See the [user-facing compatibility and deprecation policy](../../deprecation_policy.md)
+for how this limitation is communicated to users.
 
 ## Formatting and implementation style
 
