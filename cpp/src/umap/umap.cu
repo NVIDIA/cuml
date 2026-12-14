@@ -42,6 +42,13 @@ static void refine_graph(const raft::handle_t& handle,
                          bool reuse_weights)
 {
   RAFT_EXPECTS(graph != nullptr && graph->nnz > 0, "Expected a nonempty UMAP graph");
+  RAFT_EXPECTS(graph->n_rows == n && graph->n_cols == n,
+               "Expected a %d x %d UMAP graph, got %d x %d",
+               n,
+               n,
+               graph->n_rows,
+               graph->n_cols);
+
   // A supplied graph need not have been built with params->n_neighbors.
   if (graph->nnz > std::numeric_limits<int>::max() ||
       dispatch_to_uint64_t(n, params->n_neighbors, params->n_components)) {

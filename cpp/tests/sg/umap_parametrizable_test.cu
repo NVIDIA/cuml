@@ -10,6 +10,7 @@
 #include <cuml/metrics/metrics.hpp>
 #include <cuml/neighbors/knn.hpp>
 
+#include <raft/core/error.hpp>
 #include <raft/core/handle.hpp>
 #include <raft/core/host_coo_matrix.hpp>
 #include <raft/linalg/reduce_rows_by_key.cuh>
@@ -17,6 +18,7 @@
 #include <raft/util/cudart_utils.hpp>
 
 #include <rmm/device_buffer.hpp>
+#include <rmm/device_uvector.hpp>
 
 #include <cuvs/distance/distance.hpp>
 #include <datasets/digits.h>
@@ -29,6 +31,7 @@
 #include <iostream>
 #include <memory>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace ML;
@@ -352,6 +355,27 @@ typedef UMAPParametrizableTest UMAPParametrizableTest;
 TEST_F(UMAPParametrizableTest, Result) {}
 
 namespace {
+
+TEST(UMAPRefineTest, RejectsMismatchedGraphDimensions)
+{
+  raft::handle_t handle;
+  auto stream     = handle.get_stream();
+  constexpr int n = 4;
+  UMAPParams params;
+  params.init = 0;
+  rmm::device_uvector<float> embedding(n * params.n_components, stream);
+  auto check_shape = [&](int rows, int cols) {
+    SCOPED_TRACE(::testing::Message() << rows << " x " << cols);
+    auto graph = std::make_unique<raft::sparse::COO<float>>(stream.get(), 1, rows, cols);
+    constexpr float weight = 1.0f;
+    raft::update_device(graph->vals(), &weight, 1, stream);
+    EXPECT_THROW(UMAP::init_and_refine(handle, n, 2, std::move(graph), &params, embedding.data()),
+                 raft::logic_error);
+  };
+  check_shape(n + 1, n);
+  check_shape(n, n + 1);
+  check_shape(n + 1, n + 1);
+}
 
 struct SmoothKnnResult {
   std::vector<float> sigmas;
