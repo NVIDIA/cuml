@@ -21,7 +21,8 @@ jobs:
       id-token: write
       packages: read
       pull-requests: read
-    secrets: inherit # zizmor: ignore[secrets-inherit]
+    secrets:
+      ADD_TO_PROJECT_GITHUB_TOKEN: ${{ secrets.ADD_TO_PROJECT_GITHUB_TOKEN }}
     with:
       PROJECT_ID: "PVT_kwDOABpemM4BgFBJ"
       ITEM_NODE_ID: "${{ github.event.pull_request.node_id }}"
@@ -46,7 +47,8 @@ jobs:
       ITEM_NODE_ID: "${{ github.event.pull_request.node_id }}"
       UPDATE_ITEM: true
       UPDATE_LINKED_ISSUES: false
-    secrets: inherit # zizmor: ignore[secrets-inherit]
+    secrets:
+      ADD_TO_PROJECT_GITHUB_TOKEN: ${{ secrets.ADD_TO_PROJECT_GITHUB_TOKEN }}
 
   sync-planning-fields:
     # Inherit the earliest Release and highest Priority available on closing issues.
