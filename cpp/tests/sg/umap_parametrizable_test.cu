@@ -377,6 +377,52 @@ TEST(UMAPRefineTest, RejectsMismatchedGraphDimensions)
   check_shape(n + 1, n + 1);
 }
 
+TEST(UMAPRefineTest, PreservesBorrowedGraphAcrossRefinements)
+{
+  raft::handle_t handle;
+  auto stream     = handle.get_stream();
+  constexpr int n = 4;
+  const std::vector<int> rows{0, 0, 0, 1, 1, 2, 2, 2, 3, 3};
+  const std::vector<int> cols{1, 2, 3, 0, 2, 0, 1, 3, 0, 2};
+  const std::vector<float> weights{1, 0.05f, 0.5f, 1, 0.5f, 0.05f, 0.5f, 1, 0.5f, 1};
+  const auto nnz = weights.size();
+  raft::sparse::COO<float> graph(stream.get(), nnz, n, n, false);
+  raft::update_device(graph.rows(), rows.data(), nnz, stream);
+  raft::update_device(graph.cols(), cols.data(), nnz, stream);
+  raft::update_device(graph.vals(), weights.data(), nnz, stream);
+
+  UMAPParams params;
+  params.init          = 0;
+  params.random_state  = 42;
+  params.deterministic = true;
+  params.a             = 1.58f;
+  params.b             = 0.895f;
+  rmm::device_uvector<float> embedding(n * params.n_components, stream);
+  for (bool serial : {false, true}) {
+    params.force_serial_epochs = serial;
+    // The 0.05 edges are pruned at 10 epochs but needed again at 30.
+    for (int epochs : {10, 30}) {
+      SCOPED_TRACE(::testing::Message() << "serial=" << serial << ", epochs=" << epochs);
+      params.n_epochs = epochs;
+      if (epochs == 10) {
+        UMAP::init_and_refine(handle, nullptr, n, 2, &graph, &params, embedding.data());
+      } else {
+        UMAP::refine(handle, nullptr, n, 2, &graph, &params, embedding.data());
+      }
+      ASSERT_EQ(graph.nnz, nnz);
+      std::vector<int> actual_rows(nnz), actual_cols(nnz);
+      std::vector<float> actual_weights(nnz);
+      raft::update_host(actual_rows.data(), graph.rows(), nnz, stream);
+      raft::update_host(actual_cols.data(), graph.cols(), nnz, stream);
+      raft::update_host(actual_weights.data(), graph.vals(), nnz, stream);
+      handle.sync_stream(stream);
+      ASSERT_EQ(actual_rows, rows);
+      ASSERT_EQ(actual_cols, cols);
+      ASSERT_EQ(actual_weights, weights);
+    }
+  }
+}
+
 struct SmoothKnnResult {
   std::vector<float> sigmas;
   std::vector<float> rhos;

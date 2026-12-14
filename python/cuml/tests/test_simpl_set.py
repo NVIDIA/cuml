@@ -347,7 +347,46 @@ def test_simplicial_set_embedding_graph_validation():
         cu_simplicial_set_embedding(X, sp.csr_array((5, 5)))
 
 
-@pytest.mark.parametrize("fmt", ["csr", "csc", "coo"])
+@pytest.mark.parametrize("fmt", ["csr", "csc"])
+@pytest.mark.parametrize("invalid", [-1, 4, 2**32 + 1])
+def test_simplicial_set_embedding_invalid_indices(fmt, invalid):
+    # The raw constructor accepts out-of-bounds indices, including values
+    # that would wrap to a valid vertex if cast to int32 before checking.
+    X = np.ones((4, 2), dtype=np.float32)
+    graph = getattr(sp, f"{fmt}_matrix")(
+        (np.ones(1), np.array([invalid]), np.array([0, 1, 1, 1, 1])),
+        shape=(4, 4),
+    )
+    assert graph.has_canonical_format
+    with pytest.raises(ValueError, match="graph.*indices"):
+        cu_simplicial_set_embedding(X, graph, init="random", n_epochs=3)
+
+    if graph.indices.dtype == np.int32:
+        device_graph = getattr(cp_sp, f"{fmt}_matrix")(graph)
+        with pytest.raises(ValueError, match="graph.*indices"):
+            cu_simplicial_set_embedding(
+                X, device_graph, init="random", n_epochs=3
+            )
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64])
+def test_simplicial_set_embedding_csr_hub(dtype):
+    # Place a row spanning many warps between empty rows.
+    n = 4099
+    X = np.ones((n, 2), dtype=np.float32)
+    cols = np.arange(2, n, dtype=dtype)
+    indptr = np.full(n + 1, cols.size, dtype=dtype)
+    indptr[:2] = 0
+    graph = sp.csr_array(
+        (np.ones(cols.size, dtype=np.float32), cols, indptr), shape=(n, n)
+    )
+    kwargs = {"init": "random", "n_epochs": 5, "random_state": 42}
+    expected = cu_simplicial_set_embedding(X, graph.tocoo(), **kwargs)
+    actual = cu_simplicial_set_embedding(X, graph, **kwargs)
+    np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("fmt", ["csr", "csc", "coo", "cupy-csr"])
 def test_simplicial_set_embedding_no_graph_staging(fmt):
     n = 4096
     X = np.ones((n, 64), dtype=np.float32)
@@ -363,6 +402,8 @@ def test_simplicial_set_embedding_no_graph_staging(fmt):
         graph = cp_sp.coo_matrix(graph.tocoo())
     elif fmt == "csc":
         graph = graph.tocsc()
+    elif fmt == "cupy-csr":
+        graph = cp_sp.csr_matrix(graph)
 
     allocate = cp.cuda.get_allocator()
     sizes = []
@@ -391,3 +432,26 @@ def test_fuzzy_simplicial_set_precomputed_sparse_data():
     X = sp.csr_array((n, 1_000_000), dtype=np.float32)
     actual = cu_fuzzy_simplicial_set(X, **kwargs)
     cp.testing.assert_array_equal(actual.toarray(), expected.toarray())
+
+
+@pytest.mark.parametrize(
+    "dtype, invalid, error",
+    [(object, np.nan, "NaN"), ("U8", "invalid", "could not convert")],
+)
+def test_precomputed_graph_host_validation(dtype, invalid, error):
+    n, k = 16, 3
+    X = np.full((n, 1), "1", dtype=dtype)
+    kwargs = {
+        "n_neighbors": k,
+        "knn_indices": (np.arange(n)[:, None] + np.arange(k)) % n,
+        "knn_dists": np.tile(np.arange(k, dtype=np.float32), (n, 1)),
+    }
+    # Numeric strings were accepted by the original float32 conversion.
+    graph = cu_fuzzy_simplicial_set(X, **kwargs)
+    cu_simplicial_set_embedding(X, graph, init="random", n_epochs=3)
+
+    X[0, 0] = invalid
+    with pytest.raises(ValueError, match=error):
+        cu_fuzzy_simplicial_set(X, **kwargs)
+    with pytest.raises(ValueError, match=error):
+        cu_simplicial_set_embedding(X, graph, init="random", n_epochs=3)

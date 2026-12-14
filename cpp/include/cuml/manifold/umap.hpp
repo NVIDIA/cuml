@@ -64,7 +64,7 @@ std::unique_ptr<raft::sparse::COO<float, int>> get_graph(const raft::handle_t& h
  * @param[in] X: pointer to input array
  * @param[in] n: n_samples of input array
  * @param[in] d: n_features of input array
- * @param[in] graph: pointer to raft::sparse::COO object computed using ML::UMAP::get_graph
+ * @param[in] graph Row-sorted graph from ML::UMAP::get_graph, preserved for subsequent calls
  * @param[in] params: pointer to ML::UMAPParams object
  * @param[out] embeddings: pointer to current embedding with shape n * n_components, stores updated
  * embeddings on executing refine
@@ -85,7 +85,7 @@ void refine(const raft::handle_t& handle,
  * @param[in] X: pointer to input array
  * @param[in] n: n_samples of input array
  * @param[in] d: n_features of input array
- * @param[in] graph: pointer to raft::sparse::COO object computed using ML::UMAP::get_graph
+ * @param[in] graph Row-sorted graph from ML::UMAP::get_graph, preserved for subsequent calls
  * @param[in] params: pointer to ML::UMAPParams object
  * @param[out] embeddings: pointer to current embedding with shape n * n_components, stores updated
  * embeddings on executing refine

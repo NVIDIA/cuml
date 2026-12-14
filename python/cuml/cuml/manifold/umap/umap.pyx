@@ -312,13 +312,29 @@ def _build_inverse_graph(X_np, embedding_np, raw_data_np, neighborhoods, min_ver
     return inv_transformed, rows, cols, weights, raw_data_gpu
 
 
-# Expand CSR directly into the optimizer's row buffer. Offsets can be int64
-# even though individual vertex IDs fit in int32.
+# Give each CSR row a warp so a hub's edges are written in parallel.
+# Keep the offset arithmetic wide even for int32 indptr near INT_MAX.
 _expand_csr_rows = cp.ElementwiseKernel(
     "raw I indptr",
     "raw int32 rows",
-    "for (I j = indptr[i]; j < indptr[i + 1]; ++j) rows[j] = i;",
+    """
+    const int row = i / 32;
+    const long long start = indptr[row];
+    const long long end = indptr[row + 1];
+    for (long long j = start + i % 32; j < end; j += 32) rows[j] = row;
+    """,
     "umap_expand_csr_rows",
+)
+
+# Check device indices in their original dtype without an edge-sized mask.
+_indices_in_bounds = cp.ReductionKernel(
+    "I index, int64 n",
+    "bool out",
+    "index >= 0 && index < n",
+    "a && b",
+    "out = a",
+    "true",
+    "umap_indices_in_bounds",
 )
 
 # CuPy's COO constructor does not mark sorted, unique coordinates as canonical.
@@ -336,6 +352,18 @@ _is_canonical_coo = cp.ReductionKernel(
 
 def _canonical_graph(graph):
     """Return row-ordered edges, summing duplicates without modifying the input."""
+    # Canonical CSR/CSC can still contain invalid indices. Check before
+    # converting formats or narrowing to the optimizer's int32 vertex IDs.
+    if graph.format in ("csr", "csc"):
+        indices = graph.indices
+        n = graph.shape[0]  # The graph is square and nonempty.
+        if isinstance(indices, np.ndarray):
+            valid = indices.min() >= 0 and indices.max() < n
+        else:
+            valid = _indices_in_bounds(indices, n)
+        if not valid:
+            raise ValueError(f"Expected `graph` indices in [0, {n})")
+
     if graph.format not in ("csr", "coo"):
         # Both optimizers require grouped rows for the degree reduction.
         graph = graph.tocsr()
@@ -417,7 +445,9 @@ cdef class RaftCOO:
         _copy_graph_array(vals, graph.data)
         if graph.format == "csr":
             _copy_graph_array(cols, graph.indices)
-            _expand_csr_rows(cp.asarray(graph.indptr), rows, size=graph.shape[0])
+            _expand_csr_rows(
+                cp.asarray(graph.indptr), rows, size=32 * graph.shape[0]
+            )
         else:
             _copy_graph_array(rows, graph.row)
             _copy_graph_array(cols, graph.col)
@@ -1881,16 +1911,22 @@ class UMAP(
 
 
 def _graph_data_shape(data):
-    # The graph supplies all distances. Preserve validation without casting,
-    # densifying, or transferring the feature matrix to the device.
-    return check_array(
+    # The graph supplies all distances. Validate numeric features in place.
+    data = check_array(
         data,
         accept_sparse=True,
         accept_large_sparse=True,
         mem_type=None,
         order=None,
         input_name="X",
-    ).shape
+    )
+    # Finiteness checks skip objects and strings. Preserve the previous
+    # float32 conversion for these inputs without uploading them to the GPU.
+    if data.dtype.kind in "OSUT":
+        check_array(
+            data, dtype="float32", mem_type="host", order=None, input_name="X"
+        )
+    return data.shape
 
 
 def fuzzy_simplicial_set(

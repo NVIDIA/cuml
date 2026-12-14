@@ -32,6 +32,7 @@
 
 #include <cuda/std/tuple>
 #include <cuda_runtime.h>
+#include <thrust/copy.h>
 #include <thrust/count.h>
 #include <thrust/device_ptr.h>
 #include <thrust/distance.h>
@@ -41,6 +42,7 @@
 #include <thrust/reduce.h>
 #include <thrust/remove.h>
 #include <thrust/scan.h>
+#include <thrust/sort.h>
 #include <thrust/system/cuda/execution_policy.h>
 
 #include <memory>
@@ -276,7 +278,30 @@ void _refine(const raft::handle_t& handle,
   ML::default_logger().set_level(params->verbosity);
 
   int n_epochs = get_n_epochs(params, n);
-  trim_graph(handle, *graph, n_epochs);
+  raft::sparse::COO<value_t> retained(stream);
+  if (reuse_weights) {
+    trim_graph(handle, *graph, n_epochs);
+  } else {
+    // A caller can refine the same graph with a different epoch count later.
+    // Never prune its edges or shuffle its coordinates away from their weights.
+    auto exec      = raft::resource::get_thrust_policy(handle);
+    auto threshold = get_threshold(handle, *graph, n_epochs);
+    auto keep      = [threshold] __device__(value_t w) { return w >= threshold; };
+    auto weights   = graph->vals();
+    auto count     = static_cast<decltype(graph->nnz)>(
+      thrust::count_if(exec, weights, weights + graph->nnz, keep));
+    RAFT_EXPECTS(count > 0, "Expected at least one retained UMAP edge");
+    if (count != graph->nnz) {
+      retained.allocate(count, n, false, stream);
+      auto edges  = thrust::make_zip_iterator(graph->rows(), graph->cols(), weights);
+      auto output = thrust::make_zip_iterator(retained.rows(), retained.cols(), retained.vals());
+      thrust::copy_if(exec, edges, edges + graph->nnz, weights, output, keep);
+      graph         = &retained;
+      reuse_weights = true;
+    }
+    RAFT_EXPECTS(thrust::is_sorted(exec, graph->rows(), graph->rows() + graph->nnz),
+                 "Expected a row-sorted UMAP graph");
+  }
 
   InitEmbed::run<value_t, nnz_t>(handle, n, d, graph, params, embeddings, stream, init);
 
@@ -546,13 +571,6 @@ void _transform(const raft::handle_t& handle,
   trim_graph(handle, graph_coo, n_epochs);
 
   raft::common::nvtx::push_range("umap::optimization");
-  CUML_LOG_DEBUG("Computing # of epochs for training each sample");
-
-  rmm::device_uvector<value_t> epochs_per_sample(nnz, stream);
-
-  SimplSetEmbedImpl::make_epochs_per_sample(
-    graph_coo.vals(), graph_coo.nnz, n_epochs, epochs_per_sample.data(), stream);
-
   CUML_LOG_DEBUG("Performing optimization");
 
   if (params->callback) {
@@ -570,11 +588,12 @@ void _transform(const raft::handle_t& handle,
                                                             graph_coo.rows(),
                                                             graph_coo.cols(),
                                                             graph_coo.nnz,
-                                                            epochs_per_sample.data(),
+                                                            graph_coo.vals(),
                                                             params->repulsion_strength,
                                                             params,
                                                             n_epochs,
-                                                            stream);
+                                                            stream,
+                                                            /*reuse_weights=*/true);
   params->initial_alpha = original_initial_alpha;
   raft::common::nvtx::pop_range();
 
