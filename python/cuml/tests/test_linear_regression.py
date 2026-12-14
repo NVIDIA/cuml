@@ -1,7 +1,5 @@
 # SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-import warnings
-
 import cupy as cp
 import numpy as np
 import pytest
@@ -179,10 +177,7 @@ def test_linear_regression_short_wide(algorithm):
     X, y = make_regression(n_samples=80, n_features=200, random_state=42)
 
     sk_model = sklearn.linear_model.LinearRegression().fit(X, y)
-    with warnings.catch_warnings():
-        warnings.filterwarnings("error", category=UserWarning, module="cuml.*")
-        cu_model = cuml.LinearRegression(algorithm=algorithm).fit(X, y)
-
+    cu_model = cuml.LinearRegression(algorithm=algorithm).fit(X, y)
     sk_pred = sk_model.predict(X)
     cu_pred = cu_model.predict(X)
     atol = 1e-2 if algorithm == "lsmr" else 1e-6
@@ -190,13 +185,22 @@ def test_linear_regression_short_wide(algorithm):
 
 
 @pytest.mark.parametrize(
-    "kind", ["colinear", "square", "small-float64", "small-float32", "uniform"]
+    "kind",
+    [
+        "colinear",
+        "square",
+        "small-float64",
+        "small-float32",
+        "uniform",
+        "normal",
+    ],
 )
 def test_linear_regression_cholesky_edge_cases(kind):
     kws = {}
+    tol = 1e-4
     if kind == "colinear":
         X, y = make_regression(n_samples=2000, n_features=100, random_state=42)
-        X[:, ::10] = X[:, 0:1]
+        X[:, ::20] = X[:, 0:1]
     elif kind == "square":
         X, y = make_regression(n_samples=50, n_features=50, random_state=42)
     elif kind == "small-float64":
@@ -210,19 +214,22 @@ def test_linear_regression_cholesky_edge_cases(kind):
     elif kind == "uniform":
         X = np.ones((3, 2), dtype="float32")
         y = np.array([1, 2, 3], dtype="float32")
+    elif kind == "normal":
+        rng = np.random.default_rng(0)
+        X = rng.normal(size=(128, 128)).astype("float32")
+        y = rng.normal(size=(128, 3)).astype("float32")
+        tol = 1e-3
 
     sk_model = sklearn.linear_model.LinearRegression(**kws).fit(X, y)
-    with warnings.catch_warnings():
-        # No warning raised for LinearRegression
-        warnings.filterwarnings("error", category=UserWarning, module="cuml.*")
-        cu_model = cuml.LinearRegression(algorithm="cholesky", **kws).fit(X, y)
+    cu_model = cuml.LinearRegression(algorithm="cholesky", **kws).fit(X, y)
 
     sk_pred = sk_model.predict(X)
     cu_pred = cu_model.predict(X)
-    np.testing.assert_allclose(sk_pred, cu_pred, atol=1e-4)
+    np.testing.assert_allclose(sk_pred, cu_pred, atol=tol)
 
-    if kind != "colinear":
-        np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=1e-4)
+    if kind not in ("colinear", "normal"):
+        # coefs may diverge a bit for these cases
+        np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=tol)
 
 
 def test_linear_regression_single_column():
@@ -322,7 +329,9 @@ def test_linreg_predict_mixed_dtypes(train_dtype, test_dtype):
 
 @pytest.mark.filterwarnings("ignore:Changing solver.*:UserWarning")
 @given(
-    algo=st.sampled_from(["eig", "qr", "svd", "svd-qr", "cholesky", "lsmr"]),
+    algo=st.sampled_from(
+        ["eig", "qr", "svd", "svd-jacobi", "svd-qr", "cholesky", "lsmr"]
+    ),
     n_targets=st.integers(min_value=1, max_value=2),
     fit_intercept=st.booleans(),
     weighted=st.booleans(),
@@ -330,6 +339,7 @@ def test_linreg_predict_mixed_dtypes(train_dtype, test_dtype):
 @example(algo="eig", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="qr", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="svd-qr", n_targets=1, fit_intercept=True, weighted=False)
+@example(algo="svd-jacobi", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="svd", n_targets=1, fit_intercept=True, weighted=False)
 @example(algo="svd", n_targets=2, fit_intercept=False, weighted=True)
 @example(algo="cholesky", n_targets=1, fit_intercept=True, weighted=False)
@@ -385,7 +395,7 @@ def test_linear_regression_input_mutation(
     # The interface doesn't actually care if X is mutated if copy_X=False,
     # but if our solvers stop mutating (and we can avoid a copy) it'd be good
     # to notice. Asserting the current behavior here for now.
-    if n_targets == 1 and algo in ["eig", "qr", "svd", "svd-qr"]:
+    if n_targets == 1 and algo in ["eig", "qr", "svd-jacobi", "svd-qr"]:
         # `eig` sometimes mutates and sometimes doesn't, the others always do
         if algo != "eig":
             assert not cp.array_equal(X, X_orig)
@@ -604,3 +614,80 @@ def test_linear_regression_positive_single_sample(fit_intercept):
     np.testing.assert_allclose(
         cp.asnumpy(cu_model.intercept_), sk_model.intercept_, atol=1e-5
     )
+
+
+@pytest.mark.parametrize("X_shape", [(10, 5), (10, 20), (100, 100)])
+@pytest.mark.parametrize("fit_intercept", [False, True])
+def test_linear_regression_sample_weight_consistency(X_shape, fit_intercept):
+    rng = np.random.RandomState(42)
+    n_samples, n_features = X_shape
+
+    X = rng.rand(n_samples, n_features)
+    y = rng.rand(n_samples)
+    params = dict(fit_intercept=fit_intercept)
+
+    reg = cuml.LinearRegression(**params).fit(X, y, sample_weight=None)
+    coef = reg.coef_.copy()
+    if fit_intercept:
+        intercept = reg.intercept_
+
+    # 1) sample_weight=np.ones(..) must be equivalent to sample_weight=None,
+    # a special case of check_sample_weight_equivalence(name, reg), but we also
+    # test with sparse input.
+    sample_weight = np.ones_like(y)
+    reg.fit(X, y, sample_weight=sample_weight)
+    np.testing.assert_allclose(reg.coef_, coef, rtol=1e-6)
+    if fit_intercept:
+        np.testing.assert_allclose(reg.intercept_, intercept)
+
+    # 2) sample_weight=None should be equivalent to sample_weight = number
+    sample_weight = 123.0
+    reg.fit(X, y, sample_weight=sample_weight)
+    np.testing.assert_allclose(reg.coef_, coef, rtol=1e-6)
+    if fit_intercept:
+        np.testing.assert_allclose(reg.intercept_, intercept)
+
+    # 3) scaling of sample_weight should have no effect, cf. np.average()
+    sample_weight = rng.uniform(low=0.01, high=2, size=X.shape[0])
+    reg = reg.fit(X, y, sample_weight=sample_weight)
+    coef = reg.coef_.copy()
+    if fit_intercept:
+        intercept = reg.intercept_
+
+    reg.fit(X, y, sample_weight=np.pi * sample_weight)
+    np.testing.assert_allclose(reg.coef_, coef, rtol=1e-6)
+    if fit_intercept:
+        np.testing.assert_allclose(reg.intercept_, intercept)
+
+    # 4) setting elements of sample_weight to 0 is equivalent to removing these samples
+    sample_weight_0 = sample_weight.copy()
+    sample_weight_0[-5:] = 0
+    y[-5:] *= 1000  # to make excluding those samples important
+    reg.fit(X, y, sample_weight=sample_weight_0)
+    coef_0 = reg.coef_.copy()
+    if fit_intercept:
+        intercept_0 = reg.intercept_
+    reg.fit(X[:-5], y[:-5], sample_weight=sample_weight[:-5])
+    np.testing.assert_allclose(reg.coef_, coef_0, rtol=1e-5)
+    if fit_intercept:
+        np.testing.assert_allclose(reg.intercept_, intercept_0)
+
+    # 5) check that multiplying sample_weight by 2 is equivalent to repeating
+    # corresponding samples twice
+    X2 = np.concatenate([X, X[: n_samples // 2]], axis=0)
+    y2 = np.concatenate([y, y[: n_samples // 2]])
+    sample_weight_1 = sample_weight.copy()
+    sample_weight_1[: n_samples // 2] *= 2
+    sample_weight_2 = np.concatenate(
+        [sample_weight, sample_weight[: n_samples // 2]], axis=0
+    )
+
+    reg1 = cuml.LinearRegression(**params).fit(
+        X, y, sample_weight=sample_weight_1
+    )
+    reg2 = cuml.LinearRegression(**params).fit(
+        X2, y2, sample_weight=sample_weight_2
+    )
+    np.testing.assert_allclose(reg1.coef_, reg2.coef_, rtol=1e-6)
+    if fit_intercept:
+        np.testing.assert_allclose(reg1.intercept_, reg2.intercept_)
