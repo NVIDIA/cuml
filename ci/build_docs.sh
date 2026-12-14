@@ -27,7 +27,7 @@ rapids-dependency-file-generator \
 
 rapids-mamba-retry env create --yes -f env.yaml -n docs
 conda activate docs
-pip install --no-deps "git+https://github.com/nv-adi-bot/sphinx-llm@fix/markdown-doctree-reuse-html-config"
+pip install --no-deps "git+https://github.com/NVIDIA/sphinx-llm@main"
 
 rapids-print-env
 
