@@ -132,15 +132,17 @@ T create_gradient_rounding_factor(
   const int* head, nnz_t nnz, int n_samples, T alpha, cuda::stream_ref stream)
 {
   rmm::device_uvector<T> buffer(n_samples, stream);
-  // calculate the maximum number of edges connected to 1 vertex.
-  thrust::reduce_by_key(rmm::exec_policy(stream),
-                        head,
-                        head + nnz,
-                        thrust::make_constant_iterator(1u),
-                        thrust::make_discard_iterator(),
-                        buffer.data());
+  // Find the maximum degree over the populated rows only. Rows without
+  // retained edges have no entry in the reduction output.
+  auto end         = thrust::reduce_by_key(rmm::exec_policy(stream),
+                                   head,
+                                   head + nnz,
+                                   thrust::make_constant_iterator(1u),
+                                   thrust::make_discard_iterator(),
+                                   buffer.data());
   auto ptr         = thrust::device_pointer_cast(buffer.data());
-  uint32_t n_edges = *(thrust::max_element(rmm::exec_policy(stream), ptr, ptr + buffer.size()));
+  auto last        = thrust::device_pointer_cast(end.second);
+  uint32_t n_edges = *(thrust::max_element(rmm::exec_policy(stream), ptr, last));
   T max_abs        = T(n_edges) * T(4.0) * std::abs(alpha);
   return create_rounding_factor(max_abs, n_edges);
 }
@@ -424,22 +426,16 @@ void launcher(int m,
               UMAPParams* params,
               T* embedding,
               int n_epochs,
-              cudaStream_t stream)
+              cudaStream_t stream,
+              bool reuse_weights)
 {
   nnz_t nnz = in->nnz;
 
-  rmm::device_uvector<T> epochs_per_sample(nnz, stream);
-  RAFT_CUDA_TRY(cudaMemsetAsync(epochs_per_sample.data(), 0, nnz * sizeof(T), stream));
-
-  make_epochs_per_sample(in->vals(), nnz, n_epochs, epochs_per_sample.data(), stream);
-
-  /*
-  if (ML::default_logger().should_log(rapids_logger::level_enum::debug)) {
-    std::stringstream ss;
-    ss << raft::arr2Str(epochs_per_sample.data(), nnz, "epochs_per_sample", stream);
-    CUML_LOG_TRACE(ss.str().c_str());
-  }
-  */
+  // After initialization, owned graphs can store the schedule in the weight
+  // buffer. Preserve the weights for callers that lend us their graph.
+  rmm::device_uvector<T> schedule(reuse_weights ? 0 : nnz, stream);
+  T* epochs_per_sample = reuse_weights ? in->vals() : schedule.data();
+  make_epochs_per_sample(in->vals(), nnz, n_epochs, epochs_per_sample, stream);
 
   optimize_layout<T, nnz_t, TPB_X>(embedding,
                                    m,
@@ -448,7 +444,7 @@ void launcher(int m,
                                    in->rows(),
                                    in->cols(),
                                    in->nnz,
-                                   epochs_per_sample.data(),
+                                   epochs_per_sample,
                                    params->repulsion_strength,
                                    params,
                                    n_epochs,

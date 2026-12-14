@@ -4,9 +4,11 @@
 from importlib.metadata import version as package_version
 
 import cupy as cp
+import cupyx.scipy.sparse as cp_sp
 import numba
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from packaging.version import Version
 from umap.umap_ import find_ab_params
 from umap.umap_ import fuzzy_simplicial_set as ref_fuzzy_simplicial_set
@@ -268,3 +270,124 @@ def test_simplicial_set_embedding(
     t_score = trustworthiness(X, cu_embedding, n_neighbors=n_neighbors)
     abs_tol = 0.05
     assert t_score >= ref_t_score - abs_tol
+
+
+@pytest.mark.parametrize("sparse", [sp, cp_sp], ids=["scipy", "cupy"])
+@pytest.mark.parametrize("fmt", ["csr", "csc", "coo"])
+@pytest.mark.parametrize("kind", ["matrix", "array"])
+@pytest.mark.parametrize("serial", [True, False])
+def test_simplicial_set_embedding_sparse_graph(sparse, fmt, kind, serial):
+    constructor = getattr(sparse, f"{fmt}_{kind}", None)
+    if constructor is None:
+        pytest.skip("This CuPy version does not support sparse arrays")
+
+    # Asymmetric weights expose a transposed CSC. Include a weak edge that
+    # gets pruned, plus an isolated vertex at the end.
+    n = 64
+    rows = np.arange(n - 1, dtype=np.int64)
+    weights = np.zeros((n, n))
+    for offset, weight in enumerate([1.0, 0.5, 0.001], start=1):
+        weights[rows, (rows + offset) % (n - 1)] = weight
+
+    X = np.eye(n, 3, dtype=np.float32)
+    kwargs = {
+        "init": "random",
+        "n_epochs": 12,
+        "random_state": 42,
+        "force_serial_epochs": serial,
+    }
+    expected = cu_simplicial_set_embedding(X, sp.csr_matrix(weights), **kwargs)
+
+    xp = np if sparse is sp else cp
+    supplied = constructor(xp.asarray(weights))
+    data = constructor(xp.asarray(X))
+    actual = cu_simplicial_set_embedding(data, supplied, **kwargs)
+    assert isinstance(actual, xp.ndarray)
+    xp.testing.assert_array_equal(actual, xp.asarray(expected))
+    xp.testing.assert_array_equal(supplied.toarray(), xp.asarray(weights))
+
+
+@pytest.mark.parametrize("sparse", [sp, cp_sp], ids=["scipy", "cupy"])
+@pytest.mark.parametrize("fmt", ["csr", "csc", "coo"])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_simplicial_set_embedding_duplicates(sparse, fmt, dtype):
+    xp = np if sparse is sp else cp
+    vals = xp.array([1, 0.75, 0.25, 1, 1, 1, 1], dtype=dtype)
+    indices = xp.array([2, 1, 1, 2, 0, 1, 0], dtype=xp.int32)
+    if fmt == "coo":
+        row = xp.array([0, 0, 0, 1, 1, 2, 2], dtype=xp.int32)
+        graph = sparse.coo_matrix((vals, (row, indices)), shape=(3, 3))
+        attrs = ["row", "col", "data"]
+    else:
+        indptr = xp.array([0, 3, 5, 7], dtype=xp.int32)
+        graph = getattr(sparse, f"{fmt}_matrix")(
+            (vals, indices, indptr), shape=(3, 3)
+        )
+        attrs = ["indptr", "indices", "data"]
+    before = graph.copy()
+    X = np.arange(6, dtype=np.float32).reshape(3, 2)
+    reference = sp.csr_matrix(1 - np.eye(3))
+    kwargs = {"n_epochs": 10, "random_state": 42}
+    expected = cu_simplicial_set_embedding(
+        X, reference, init=X.copy(), **kwargs
+    )
+    actual = cu_simplicial_set_embedding(X, graph, init=X.copy(), **kwargs)
+    np.testing.assert_array_equal(actual, expected)
+    for attr in attrs:
+        xp.testing.assert_array_equal(
+            getattr(graph, attr), getattr(before, attr)
+        )
+
+
+def test_simplicial_set_embedding_graph_validation():
+    X = np.ones((5, 2))
+    with pytest.raises(ValueError, match="shape"):
+        cu_simplicial_set_embedding(X, sp.csr_matrix((5, 6)))
+    with pytest.raises(ValueError, match="at least one edge"):
+        cu_simplicial_set_embedding(X, sp.csr_array((5, 5)))
+
+
+@pytest.mark.parametrize("fmt", ["csr", "csc", "coo"])
+def test_simplicial_set_embedding_no_graph_staging(fmt):
+    n = 4096
+    X = np.ones((n, 64), dtype=np.float32)
+    graph = sp.diags(
+        np.ones((16, n), dtype=np.float32),
+        offsets=[*range(-8, 0), *range(1, 9)],
+        shape=(n, n),
+        format="csr",
+    )
+    if fmt == "coo":
+        # Like fuzzy_simplicial_set, return sorted GPU coordinates without
+        # an explicit canonical-format flag.
+        graph = cp_sp.coo_matrix(graph.tocoo())
+    elif fmt == "csc":
+        graph = graph.tocsc()
+
+    allocate = cp.cuda.get_allocator()
+    sizes = []
+
+    def track(size):
+        sizes.append(size)
+        return allocate(size)
+
+    with cp.cuda.using_allocator(track):
+        cu_simplicial_set_embedding(
+            X, graph, init="random", n_epochs=3, random_state=42
+        )
+
+    # RAFT owns the optimizer's buffers. CuPy should never need to stage
+    # even one full coordinate array or upload the larger feature matrix.
+    assert max(sizes, default=0) < graph.nnz * np.dtype("int32").itemsize
+
+
+def test_fuzzy_simplicial_set_precomputed_sparse_data():
+    n, k = 32, 4
+    indices = (np.arange(n)[:, None] + np.arange(k)) % n
+    distances = np.tile(np.arange(k, dtype=np.float32), (n, 1))
+    kwargs = {"n_neighbors": k, "knn_indices": indices, "knn_dists": distances}
+    expected = cu_fuzzy_simplicial_set(np.zeros((n, 1)), **kwargs)
+    # No feature values are needed when the neighbors are supplied.
+    X = sp.csr_array((n, 1_000_000), dtype=np.float32)
+    actual = cu_fuzzy_simplicial_set(X, **kwargs)
+    cp.testing.assert_array_equal(actual.toarray(), expected.toarray())

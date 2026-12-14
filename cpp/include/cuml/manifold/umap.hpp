@@ -99,6 +99,23 @@ void init_and_refine(const raft::handle_t& handle,
                      float* embeddings);
 
 /**
+ * Initialize and optimize an embedding, consuming the graph as workspace.
+ *
+ * @param[in] handle RAFT handle
+ * @param[in] n Number of samples
+ * @param[in] d Number of features
+ * @param[in] graph Owned, row-sorted square adjacency matrix
+ * @param[in] params UMAP parameters. Set init to 2 for an existing embedding.
+ * @param[in,out] embeddings Embedding of shape (n, n_components)
+ */
+void init_and_refine(const raft::handle_t& handle,
+                     int n,
+                     int d,
+                     std::unique_ptr<raft::sparse::COO<float>> graph,
+                     UMAPParams* params,
+                     float* embeddings);
+
+/**
  * Dense fit
  *
  * @param[in] handle: raft::handle_t

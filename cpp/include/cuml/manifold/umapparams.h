@@ -176,6 +176,7 @@ class UMAPParams {
    * Embedding initializer algorithm
    * 0 = random layout
    * 1 = spectral layout
+   * 2 = use the supplied embedding
    */
   int init = 1;
 

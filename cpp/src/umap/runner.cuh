@@ -262,46 +262,26 @@ void _get_graph_supervised(const raft::handle_t& handle,
   raft::sparse::op::coo_remove_zeros<value_t>(&ci_graph, graph, stream);
 }
 
-template <typename value_idx, typename value_t, typename umap_inputs, typename nnz_t, int TPB_X>
+template <typename value_t, typename nnz_t, int TPB_X>
 void _refine(const raft::handle_t& handle,
-             const umap_inputs& inputs,
-             UMAPParams* params,
+             int n,
+             int d,
              raft::sparse::COO<value_t>* graph,
-             value_t* embeddings)
+             UMAPParams* params,
+             value_t* embeddings,
+             int init,
+             bool reuse_weights)
 {
   cudaStream_t stream = handle.get_stream().get();
   ML::default_logger().set_level(params->verbosity);
 
-  int n_epochs = get_n_epochs(params, inputs.n);
+  int n_epochs = get_n_epochs(params, n);
   trim_graph(handle, *graph, n_epochs);
 
-  /**
-   * Run simplicial set embedding to approximate low-dimensional representation
-   */
+  InitEmbed::run<value_t, nnz_t>(handle, n, d, graph, params, embeddings, stream, init);
+
   SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, graph, params, embeddings, n_epochs, stream);
-}
-
-template <typename value_idx, typename value_t, typename umap_inputs, typename nnz_t, int TPB_X>
-void _init_and_refine(const raft::handle_t& handle,
-                      const umap_inputs& inputs,
-                      UMAPParams* params,
-                      raft::sparse::COO<value_t>* graph,
-                      value_t* embeddings)
-{
-  cudaStream_t stream = handle.get_stream().get();
-  ML::default_logger().set_level(params->verbosity);
-
-  int n_epochs = get_n_epochs(params, inputs.n);
-  trim_graph(handle, *graph, n_epochs);
-
-  // Initialize embeddings
-  InitEmbed::run<value_t, nnz_t>(
-    handle, inputs.n, inputs.d, graph, params, embeddings, stream, params->init);
-
-  // Run simplicial set embedding
-  SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, graph, params, embeddings, n_epochs, stream);
+    n, d, graph, params, embeddings, n_epochs, stream, reuse_weights);
 }
 
 template <typename value_idx, typename value_t, typename umap_inputs, typename nnz_t, int TPB_X>
@@ -349,8 +329,14 @@ void _fit(const raft::handle_t& handle,
   /**
    * Run simplicial set embedding to approximate low-dimensional representation
    */
-  SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, &graph, params, embeddings_ptr, n_epochs, stream.get());
+  SimplSetEmbed::run<value_t, nnz_t, TPB_X>(inputs.n,
+                                            inputs.d,
+                                            &graph,
+                                            params,
+                                            embeddings_ptr,
+                                            n_epochs,
+                                            stream.get(),
+                                            /*reuse_weights=*/true);
   raft::common::nvtx::pop_range();
 
   if (params->callback) params->callback->on_train_end(embeddings_ptr);
@@ -402,7 +388,7 @@ void _fit_supervised(const raft::handle_t& handle,
    * Run simplicial set embedding to approximate low-dimensional representation
    */
   SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, &graph, params, embeddings_ptr, n_epochs, stream);
+    inputs.n, inputs.d, &graph, params, embeddings_ptr, n_epochs, stream, /*reuse_weights=*/true);
   raft::common::nvtx::pop_range();
 
   if (params->callback) params->callback->on_train_end(embeddings_ptr);

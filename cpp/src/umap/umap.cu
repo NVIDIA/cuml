@@ -32,6 +32,27 @@ std::unique_ptr<raft::sparse::COO<float, int>> get_graph(
     return _get_graph<int>(handle, X, y, n, d, knn_indices, knn_dists, params);
 }
 
+static void refine_graph(const raft::handle_t& handle,
+                         int n,
+                         int d,
+                         raft::sparse::COO<float>* graph,
+                         UMAPParams* params,
+                         float* embeddings,
+                         int init,
+                         bool reuse_weights)
+{
+  RAFT_EXPECTS(graph != nullptr && graph->nnz > 0, "Expected a nonempty UMAP graph");
+  // A supplied graph need not have been built with params->n_neighbors.
+  if (graph->nnz > std::numeric_limits<int>::max() ||
+      dispatch_to_uint64_t(n, params->n_neighbors, params->n_components)) {
+    UMAPAlgo::_refine<float, uint64_t, TPB_X>(
+      handle, n, d, graph, params, embeddings, init, reuse_weights);
+  } else {
+    UMAPAlgo::_refine<float, int, TPB_X>(
+      handle, n, d, graph, params, embeddings, init, reuse_weights);
+  }
+}
+
 void refine(const raft::handle_t& handle,
             float* X,
             int n,
@@ -40,10 +61,7 @@ void refine(const raft::handle_t& handle,
             UMAPParams* params,
             float* embeddings)
 {
-  if (dispatch_to_uint64_t(n, params->n_neighbors, params->n_components))
-    _refine<uint64_t>(handle, X, n, d, graph, params, embeddings);
-  else
-    _refine<int>(handle, X, n, d, graph, params, embeddings);
+  refine_graph(handle, n, d, graph, params, embeddings, /*init=*/2, /*reuse_weights=*/false);
 }
 
 void init_and_refine(const raft::handle_t& handle,
@@ -54,10 +72,17 @@ void init_and_refine(const raft::handle_t& handle,
                      UMAPParams* params,
                      float* embeddings)
 {
-  if (dispatch_to_uint64_t(n, params->n_neighbors, params->n_components))
-    _init_and_refine<uint64_t>(handle, X, n, d, graph, params, embeddings);
-  else
-    _init_and_refine<int>(handle, X, n, d, graph, params, embeddings);
+  refine_graph(handle, n, d, graph, params, embeddings, params->init, /*reuse_weights=*/false);
+}
+
+void init_and_refine(const raft::handle_t& handle,
+                     int n,
+                     int d,
+                     std::unique_ptr<raft::sparse::COO<float>> graph,
+                     UMAPParams* params,
+                     float* embeddings)
+{
+  refine_graph(handle, n, d, graph.get(), params, embeddings, params->init, /*reuse_weights=*/true);
 }
 
 void fit(const raft::handle_t& handle,
