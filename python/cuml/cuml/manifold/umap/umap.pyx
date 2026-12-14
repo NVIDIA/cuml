@@ -2126,6 +2126,23 @@ def simplicial_set_embedding(
     embedding: array of shape (n_samples, n_components)
         The optimized of ``graph`` into an ``n_components`` dimensional
         euclidean space.
+
+    Notes
+    -----
+    Older cuML versions inferred the graph shape from stored edge indices,
+    which could omit isolated samples at the end of the dataset. If ``data``
+    has the original sample count and order and only trailing isolated
+    samples are missing, restore the shape without changing the edges or
+    weights.
+
+    .. code-block:: python
+
+        n = data.shape[0]
+        coo = graph.tocoo(copy=False)
+        graph = type(coo)((coo.data, (coo.row, coo.col)), shape=(n, n))
+
+    If you cannot verify the sample count and order, regenerate the graph
+    from ``data`` with :func:`fuzzy_simplicial_set`.
     """
     cdef int n_rows, n_cols
     n_rows, n_cols = _graph_data_shape(data)
