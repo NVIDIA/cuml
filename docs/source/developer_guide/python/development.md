@@ -379,6 +379,10 @@ For detailed implementation guidelines, including file organization, API design,
 
 ## Deprecation Policy
 
+See the [user-facing compatibility and deprecation policy](../../deprecation_policy.md)
+for the stability commitments communicated to users. This section defines the
+implementation requirements for Python API deprecations.
+
 cuML follows the policy of deprecating code for one release prior to removal. This applies
 to publicly accessible functions, classes, methods, attributes and parameters. During the
 deprecation cycle the old name or value is still supported, but will raise a deprecation
@@ -420,8 +424,7 @@ The following rules determine whether an API is considered public and therefore 
    - `internals`
    - `utils`
    - `common`
-3. APIs within the `experimental` namespace are not subject to deprecation rules
-4. For all other APIs, the determination of public vs private status is based on:
+3. For all other APIs, the determination of public vs private status is based on:
    - Presence in public documentation
    - Usage in public examples
    - Explicit declaration as part of the public API
