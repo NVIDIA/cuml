@@ -28,7 +28,6 @@ rapids-dependency-file-generator \
 rapids-mamba-retry env create --yes -f env.yaml -n docs
 conda activate docs
 
-
 rapids-print-env
 
 RAPIDS_DOCS_DIR="$(mktemp -d)"
