@@ -630,13 +630,15 @@ def test_all_points_membership_vectors_blobs(
     ).fit(X)
 
     cu_membership_vectors = all_points_membership_vectors(cuml_agg, batch_size)
-    cu_membership_vectors.sort(axis=1)
     sk_membership_vectors = hdbscan.all_points_membership_vectors(
         sk_agg
     ).astype("float32")
-    sk_membership_vectors.sort(axis=1)
-    np.testing.assert_allclose(
-        cu_membership_vectors, sk_membership_vectors, rtol=0.0, atol=0.02
+
+    assert_hdbscan_membership_vectors(
+        cu_membership_vectors,
+        sk_membership_vectors,
+        cuml_agg.labels_,
+        sk_agg.labels_,
     )
 
 
