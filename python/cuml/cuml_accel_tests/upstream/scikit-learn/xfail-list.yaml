@@ -68,6 +68,11 @@
   - "sklearn.ensemble.tests.test_iforest::test_iforest_sparse[42-csc_matrix]"
   - "sklearn.ensemble.tests.test_iforest::test_iforest_sparse[42-csr_array]"
   - "sklearn.ensemble.tests.test_iforest::test_iforest_sparse[42-csr_matrix]"
+- reason: LinearRegression fits integer input in float32 with cuml.accel, so meeting the test's rtol=1e-7 depends on the GPU
+  marker: cuml_accel_bugs
+  strict: false
+  tests:
+  - "sklearn.cross_decomposition.tests.test_pls::test_pls_regression_fit_1d_y"
 - reason: LogisticRegression behavior differs with cuml.accel in sklearn 1.9
   marker: cuml_accel_bugs
   condition: scikit-learn>=1.9
@@ -216,7 +221,6 @@
 - reason: Test should fail with cuml.accel
   marker: cuml_accel_bugs
   tests:
-  - "sklearn.cross_decomposition.tests.test_pls::test_pls_regression_fit_1d_y"
   - "sklearn.datasets.tests.test_arff_parser::test_pandas_arff_parser_strip_no_quotes[_liac_arff_parser]"
   - "sklearn.decomposition.tests.test_pca::test_infer_dim_by_explained_variance[X0-0.95-2]"
   - "sklearn.decomposition.tests.test_pca::test_infer_dim_by_explained_variance[X1-0.01-1]"
