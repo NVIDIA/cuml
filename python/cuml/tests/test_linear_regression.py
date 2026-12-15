@@ -232,6 +232,29 @@ def test_linear_regression_cholesky_edge_cases(kind):
         np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=tol)
 
 
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("fit_intercept", [True, False])
+def test_linear_regression_rank_deficient(dtype, fit_intercept):
+    """Rank-deficient X gives the minimum-norm solution, like sklearn.
+
+    Roundoff can let a cholesky factorization of a singular gram matrix
+    succeed, which must not silently return an arbitrary solution."""
+    tol = 1e-3 if dtype == "float32" else 1e-8
+    # Whether roundoff lets the factorization succeed varies per dataset,
+    # so check several.
+    for seed in range(10):
+        rng = np.random.RandomState(seed)
+        A = rng.rand(50, 4)
+        X = np.column_stack([A, A[:, 0] + A[:, 1]]).astype(dtype)
+        y = rng.rand(50).astype(dtype)
+
+        cu_model = cuml.LinearRegression(fit_intercept=fit_intercept).fit(X, y)
+        sk_model = sklearn.linear_model.LinearRegression(
+            fit_intercept=fit_intercept
+        ).fit(X, y)
+        np.testing.assert_allclose(cu_model.coef_, sk_model.coef_, atol=tol)
+
+
 def test_linear_regression_single_column():
     """Test that linear regression can be run on single column with more than
     46340 rows"""
