@@ -97,28 +97,26 @@ endfunction()
 
 # ##################################################################################################
 # * build ml_test executable -------------------------------------------------
-if(BUILD_CUML_TESTS AND (all_algo OR dbscan_algo))
+if(BUILD_CUML_TESTS AND dbscan_algo)
   ConfigureTest(PREFIX SG NAME DBSCAN_TEST sg/dbscan_test.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR explainer_algo))
+if(BUILD_CUML_TESTS AND explainer_algo)
   ConfigureTest(PREFIX SG NAME SHAP_KERNEL_TEST sg/shap_kernel.cu ML_INCLUDE)
 endif()
 
 # todo: organize linear models better
 if(BUILD_CUML_TESTS
-   AND (all_algo
-        OR linearregression_algo
+   AND (linearregression_algo
         OR ridge_algo
         OR lasso_algo
-        OR logisticregression_algo
-       )
+        OR logisticregression_algo)
 )
   ConfigureTest(PREFIX SG NAME OLS_TEST sg/ols.cu ML_INCLUDE)
   ConfigureTest(PREFIX SG NAME RIDGE_TEST sg/ridge.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR hdbscan_algo))
+if(BUILD_CUML_TESTS AND hdbscan_algo)
   ConfigureTest(PREFIX SG NAME HDBSCAN_TEST sg/hdbscan_test.cu ML_INCLUDE)
   # When using GCC 13, some maybe-uninitialized warnings appear from CCCL and are treated as errors.
   # See this issue: https://github.com/NVIDIA/cuml/issues/6225
@@ -129,19 +127,19 @@ if(BUILD_CUML_TESTS AND (all_algo OR hdbscan_algo))
   )
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR knn_algo))
+if(BUILD_CUML_TESTS AND knn_algo)
   ConfigureTest(PREFIX SG NAME KNN_TEST sg/knn_test.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR metrics_algo))
+if(BUILD_CUML_TESTS AND metrics_algo)
   ConfigureTest(PREFIX SG NAME TRUSTWORTHINESS_TEST sg/trustworthiness_test.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR pca_algo))
+if(BUILD_CUML_TESTS AND pca_algo)
   ConfigureTest(PREFIX SG NAME PCA_TEST sg/pca_test.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR randomforest_algo))
+if(BUILD_CUML_TESTS AND randomforest_algo)
   ConfigureTest(
     PREFIX SG
     NAME RF_TEST sg/rf_test.cu ML_INCLUDE
@@ -150,7 +148,7 @@ if(BUILD_CUML_TESTS AND (all_algo OR randomforest_algo))
   )
 endif()
 
-if(all_algo OR isolationforest_algo)
+if(isolationforest_algo)
   ConfigureTest(
     PREFIX SG
     NAME ISOLATION_FOREST_TEST sg/isolation_forest_test.cu ML_INCLUDE
@@ -160,14 +158,14 @@ if(all_algo OR isolationforest_algo)
 endif()
 
 # todo: separate solvers better
-if(BUILD_CUML_TESTS AND (all_algo OR solvers_algo))
+if(BUILD_CUML_TESTS AND solvers_algo)
   ConfigureTest(PREFIX SG NAME CD_TEST sg/cd_test.cu ML_INCLUDE)
   ConfigureTest(PREFIX SG NAME LARS_TEST sg/lars_test.cu ML_INCLUDE)
   ConfigureTest(PREFIX SG NAME QUASI_NEWTON sg/quasi_newton.cu ML_INCLUDE)
   ConfigureTest(PREFIX SG NAME SGD_TEST sg/sgd.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR svm_algo))
+if(BUILD_CUML_TESTS AND svm_algo)
   ConfigureTest(
     PREFIX SG
     NAME SVC_TEST sg/svc_test.cu ML_INCLUDE
@@ -180,15 +178,15 @@ if(BUILD_CUML_TESTS AND (all_algo OR svm_algo))
   set_tests_properties(SG_SVC_TEST PROPERTIES RUN_SERIAL ON)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR tsne_algo))
+if(BUILD_CUML_TESTS AND tsne_algo)
   ConfigureTest(PREFIX SG NAME TSNE_TEST sg/tsne_test.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR tsvd_algo))
+if(BUILD_CUML_TESTS AND tsvd_algo)
   ConfigureTest(PREFIX SG NAME TSVD_TEST sg/tsvd_test.cu ML_INCLUDE)
 endif()
 
-if(BUILD_CUML_TESTS AND (all_algo OR umap_algo))
+if(BUILD_CUML_TESTS AND umap_algo)
   ConfigureTest(PREFIX SG NAME UMAP_PARAMETRIZABLE_TEST sg/umap_parametrizable_test.cu ML_INCLUDE)
 endif()
 

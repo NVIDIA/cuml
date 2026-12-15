@@ -281,7 +281,7 @@ if(LINK_NVFOREST)
   set(CUML_NVFOREST_TARGET nvforest::nvforest)
 endif()
 
-if(all_algo OR treeshap_algo)
+if(treeshap_algo)
   include(cmake/thirdparty/get_gputreeshap.cmake)
 endif()
 
@@ -336,15 +336,15 @@ if(BUILD_CUML_CPP_LIBRARY)
     target_compile_definitions(cuml_objs PUBLIC CUML_ENABLE_GPU)
   endif()
 
-  if(all_algo OR datasets_algo)
+  if(datasets_algo)
     target_sources(cuml_objs PRIVATE src/datasets/make_blobs.cu src/datasets/make_regression.cu)
   endif()
 
-  if(all_algo OR dbscan_algo)
+  if(dbscan_algo)
     target_sources(cuml_objs PRIVATE src/dbscan/dbscan.cu)
   endif()
 
-  if(all_algo OR decisiontree_algo)
+  if(decisiontree_algo)
     target_sources(
       cuml_objs
       PRIVATE src/decisiontree/batched-levelalgo/kernels/classification-double.cu
@@ -360,26 +360,20 @@ if(BUILD_CUML_CPP_LIBRARY)
     )
   endif()
 
-  if(all_algo OR explainer_algo)
+  if(explainer_algo)
     target_sources(cuml_objs PRIVATE src/explainer/kernel_shap.cu src/explainer/permutation_shap.cu)
   endif()
 
-  if(all_algo OR treeshap_algo)
+  if(treeshap_algo)
     target_sources(cuml_objs PRIVATE src/explainer/tree_shap.cu)
   endif()
 
   # todo: organize linear models better
-  if(all_algo
-     OR linearregression_algo
-     OR ridge_algo
-     OR lasso_algo
-     OR logisticregression_algo
-     OR svm_algo
-  )
+  if(linearregression_algo OR ridge_algo OR lasso_algo OR logisticregression_algo OR svm_algo)
     target_sources(cuml_objs PRIVATE src/glm/glm.cu)
   endif()
 
-  if(all_algo OR hdbscan_algo)
+  if(hdbscan_algo)
     target_sources(
       cuml_objs PRIVATE src/hdbscan/hdbscan.cu src/hdbscan/condensed_hierarchy.cu
                         src/hdbscan/prediction_data.cu
@@ -404,22 +398,22 @@ if(BUILD_CUML_CPP_LIBRARY)
     )
   endif()
 
-  if(all_algo OR kmeans_algo)
+  if(kmeans_algo)
     target_sources(
       cuml_objs PRIVATE src/kmeans/kmeans_transform.cu src/kmeans/kmeans_fit.cu
                         src/kmeans/kmeans_predict.cu
     )
   endif()
 
-  if(all_algo OR knn_algo)
+  if(knn_algo)
     target_sources(cuml_objs PRIVATE src/knn/knn.cu src/knn/knn_sparse.cu src/kde/kde.cu)
   endif()
 
-  if(all_algo OR hierarchicalclustering_algo)
+  if(hierarchicalclustering_algo)
     target_sources(cuml_objs PRIVATE src/hierarchy/linkage.cu)
   endif()
 
-  if(all_algo OR metrics_algo)
+  if(metrics_algo)
     target_sources(
       cuml_objs
       PRIVATE src/metrics/accuracy_score.cu
@@ -440,47 +434,43 @@ if(BUILD_CUML_CPP_LIBRARY)
     )
   endif()
 
-  if(all_algo OR pca_algo)
+  if(pca_algo)
     target_sources(cuml_objs PRIVATE src/pca/pca.cu)
   endif()
 
-  if(all_algo OR randomforest_algo)
+  if(randomforest_algo)
     target_sources(cuml_objs PRIVATE src/randomforest/randomforest.cu)
   endif()
 
-  if(all_algo
-     OR isolationforest_algo
-     OR randomforest_algo
-  )
+  if(isolationforest_algo OR randomforest_algo)
     target_sources(cuml_objs PRIVATE src/isolation_forest/isolation_forest.cu)
   endif()
 
-  # todo: separate solvers better
-  if(all_algo OR solvers_algo)
+  if(solvers_algo)
     target_sources(
       cuml_objs PRIVATE src/solver/lars.cu src/solver/solver.cu src/solver/nnls_batched.cu
     )
   endif()
 
-  if(all_algo OR spectralclustering_algo)
+  if(spectralclustering_algo)
     target_sources(
       cuml_objs PRIVATE src/spectral/spectral_clustering.cu src/spectral/spectral_embedding.cu
     )
   endif()
 
-  if(all_algo OR svm_algo)
+  if(svm_algo)
     target_sources(cuml_objs PRIVATE src/svm/svc.cu src/svm/svr.cu src/svm/linear.cu)
   endif()
 
-  if(all_algo OR tsne_algo)
+  if(tsne_algo)
     target_sources(cuml_objs PRIVATE src/tsne/tsne.cu)
   endif()
 
-  if(all_algo OR tsvd_algo)
+  if(tsvd_algo)
     target_sources(cuml_objs PRIVATE src/tsvd/tsvd.cu)
   endif()
 
-  if(all_algo OR umap_algo)
+  if(umap_algo)
     target_sources(cuml_objs PRIVATE src/umap/umap.cu)
   endif()
 
