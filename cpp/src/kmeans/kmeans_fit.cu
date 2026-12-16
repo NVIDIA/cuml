@@ -8,6 +8,7 @@
 #include <cuml/cluster/kmeans.hpp>
 #include <cuml/cluster/kmeans_params.hpp>
 
+#include <raft/core/error.hpp>
 #include <raft/core/handle.hpp>
 #include <raft/core/host_mdspan.hpp>
 
@@ -19,6 +20,10 @@
 
 namespace ML {
 namespace kmeans {
+
+// cuVS only declares the multi-partition `fit` overloads when it is built with multi-GPU support.
+// SINGLEGPU builds of cuML turn that support off, so they get stubs that report the error.
+#ifdef CUVS_BUILD_MG_ALGOS
 
 template <typename value_t>
 void fit_impl_device_parts(const raft::handle_t& handle,
@@ -97,6 +102,40 @@ void fit_impl_host_parts(const raft::handle_t& handle,
   cuvs::cluster::kmeans::fit(
     handle, to_cuvs(params), X_views, sw, centroids_view, inertia_view, n_iter_view);
 }
+
+#else
+
+template <typename value_t>
+void fit_impl_device_parts(const raft::handle_t&,
+                           const KMeansParams&,
+                           const value_t* const*,
+                           const int64_t*,
+                           int64_t,
+                           int64_t,
+                           const value_t* const*,
+                           value_t*,
+                           value_t&,
+                           int64_t&)
+{
+  RAFT_FAIL("Multi-partition KMeans fit requires cuML to be built with multi-GPU support.");
+}
+
+template <typename value_t>
+void fit_impl_host_parts(const raft::handle_t&,
+                         const KMeansParams&,
+                         const value_t* const*,
+                         const int64_t*,
+                         int64_t,
+                         int64_t,
+                         const value_t* const*,
+                         value_t*,
+                         value_t&,
+                         int64_t&)
+{
+  RAFT_FAIL("Multi-partition KMeans fit requires cuML to be built with multi-GPU support.");
+}
+
+#endif
 
 template <typename value_t, typename idx_t>
 void fit_impl_host(const raft::handle_t& handle,
