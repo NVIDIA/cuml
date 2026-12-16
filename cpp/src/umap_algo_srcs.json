@@ -1,0 +1,5 @@
+{
+  "srcs": [
+    "umap/umap.cu"
+  ]
+}
