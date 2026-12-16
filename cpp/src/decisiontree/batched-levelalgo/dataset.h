@@ -36,10 +36,21 @@ struct Dataset {
   std::int64_t* row_ids;
   /** Number of classes or regression outputs*/
   int num_outputs;
+  /** optional bootstrap draw counts, in the same order as row_ids */
+  std::int64_t* bootstrap_multiplicities = nullptr;
 
   HDI DataT value(std::int64_t row, std::int64_t col) const
   {
     return data[row * row_stride + col * col_stride];
+  }
+
+  // effective weight for a particular training row in the histogram calculation
+  HDI double effective_weight(std::int64_t row, std::int64_t position) const
+  {
+    if (bootstrap_multiplicities != nullptr) {
+      return static_cast<double>(bootstrap_multiplicities[position]);
+    }
+    return sample_weight == nullptr ? 1.0 : sample_weight[row];
   }
 };
 
