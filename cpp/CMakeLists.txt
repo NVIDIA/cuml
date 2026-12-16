@@ -374,6 +374,7 @@ if(BUILD_CUML_CPP_LIBRARY)
      OR ridge_algo
      OR lasso_algo
      OR logisticregression_algo
+     OR svm_algo
   )
     target_sources(cuml_objs PRIVATE src/glm/glm.cu)
   endif()
