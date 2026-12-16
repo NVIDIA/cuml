@@ -10,7 +10,7 @@ set(CUML_USE_RAFT_NN OFF)
 if(CUML_ALGORITHMS STREQUAL "ALL")
   # Building everything is the same as selecting every group and every standalone algorithm. All
   # `<name>_algo` variables, and the linking options that depend on them, are derived below.
-  set(cuml_selected_algos
+  set(_cuml_selected_algo_groups
       cluster
       datasets
       decomposition
@@ -30,10 +30,10 @@ else()
   set(BUILD_CUML_BENCH OFF)
   set(BUILD_CUML_EXAMPLES OFF)
 
-  set(cuml_selected_algos ${CUML_ALGORITHMS})
+  set(_cuml_selected_algo_groups ${CUML_ALGORITHMS})
 endif()
 
-foreach(algo ${cuml_selected_algos})
+foreach(algo ${_cuml_selected_algo_groups})
   string(TOLOWER ${algo} lower_algo)
   set(${lower_algo}_algo ON)
 endforeach()
@@ -123,3 +123,36 @@ if(dbscan_algo
 )
   set(LINK_CUVS ON)
 endif()
+
+# Collect every enabled fine-grained algorithm, for example `pca_algo` or `kmeans_algo`, into
+# `cuml_selected_algos`.
+set(cuml_selected_algos "")
+foreach(algo IN ITEMS
+                      datasets
+                      dbscan
+                      decisiontree
+                      explainer
+                      hdbscan
+                      hierarchicalclustering
+                      isolationforest
+                      kmeans
+                      knn
+                      lasso
+                      linearregression
+                      logisticregression
+                      metrics
+                      pca
+                      randomforest
+                      ridge
+                      solvers
+                      spectralclustering
+                      svm
+                      treeshap
+                      tsne
+                      tsvd
+                      umap
+)
+  if(${algo}_algo)
+    list(APPEND cuml_selected_algos ${algo}_algo)
+  endif()
+endforeach()
