@@ -10,18 +10,8 @@ set(CUML_USE_RAFT_NN OFF)
 if(CUML_ALGORITHMS STREQUAL "ALL")
   # Building everything is the same as selecting every group and every standalone algorithm. All
   # `<name>_algo` variables, and the linking options that depend on them, are derived below.
-  set(_cuml_selected_algo_groups
-      cluster
-      datasets
-      decomposition
-      ensemble
-      explainer
-      knn
-      linear_model
-      manifold
-      metrics
-      svm
-      treeshap
+  set(_cuml_selected_algo_groups cluster datasets decomposition ensemble explainer knn linear_model
+                                 manifold metrics svm treeshap
   )
 else()
 
@@ -127,30 +117,31 @@ endif()
 # Collect every enabled fine-grained algorithm, for example `pca_algo` or `kmeans_algo`, into
 # `cuml_selected_algos`.
 set(cuml_selected_algos "")
-foreach(algo IN ITEMS
-                      datasets
-                      dbscan
-                      decisiontree
-                      explainer
-                      hdbscan
-                      hierarchicalclustering
-                      isolationforest
-                      kmeans
-                      knn
-                      lasso
-                      linearregression
-                      logisticregression
-                      metrics
-                      pca
-                      randomforest
-                      ridge
-                      solvers
-                      spectralclustering
-                      svm
-                      treeshap
-                      tsne
-                      tsvd
-                      umap
+foreach(
+  algo IN
+  ITEMS datasets
+        dbscan
+        decisiontree
+        explainer
+        hdbscan
+        hierarchicalclustering
+        isolationforest
+        kmeans
+        knn
+        lasso
+        linearregression
+        logisticregression
+        metrics
+        pca
+        randomforest
+        ridge
+        solvers
+        spectralclustering
+        svm
+        treeshap
+        tsne
+        tsvd
+        umap
 )
   if(${algo}_algo)
     list(APPEND cuml_selected_algos ${algo}_algo)

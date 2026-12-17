@@ -110,7 +110,8 @@ if(BUILD_CUML_TESTS
    AND (linearregression_algo
         OR ridge_algo
         OR lasso_algo
-        OR logisticregression_algo)
+        OR logisticregression_algo
+       )
 )
   ConfigureTest(PREFIX SG NAME OLS_TEST sg/ols.cu ML_INCLUDE)
   ConfigureTest(PREFIX SG NAME RIDGE_TEST sg/ridge.cu ML_INCLUDE)
