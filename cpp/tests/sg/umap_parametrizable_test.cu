@@ -25,6 +25,7 @@
 #include <umap/runner.cuh>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <memory>
@@ -352,6 +353,43 @@ typedef UMAPParametrizableTest UMAPParametrizableTest;
 TEST_F(UMAPParametrizableTest, Result) {}
 
 namespace {
+
+TEST(UMAPFindABTest, CurveFitQuality)
+{
+  struct TestCase {
+    float spread;
+    float min_dist;
+    double max_mse;
+  };
+  // At (2, 1), the previous mixed-precision fit has MSE ~0.00149. Evaluating
+  // the curve and gradients in float raises it to ~0.00286 on Blackwell.
+  constexpr TestCase cases[] = {{1.0f, 0.1f, 3e-4}, {0.5f, 0.5f, 1.1e-3}, {2.0f, 1.0f, 2.2e-3}};
+  constexpr int n_points     = 300;
+  raft::handle_t handle;
+
+  for (auto [spread, min_dist, max_mse] : cases) {
+    SCOPED_TRACE(::testing::Message() << "spread=" << spread << ", min_dist=" << min_dist);
+    UMAPParams params;
+    params.spread   = spread;
+    params.min_dist = min_dist;
+    UMAP::find_ab(handle, &params);
+
+    ASSERT_TRUE(std::isfinite(params.a));
+    ASSERT_TRUE(std::isfinite(params.b));
+    ASSERT_GT(params.a, 0.0f);
+    ASSERT_GT(params.b, 0.0f);
+
+    double squared_error = 0.0;
+    for (int i = 0; i < n_points; ++i) {
+      double x        = i * (3.0 * spread / n_points);
+      double expected = std::exp(-std::max(0.0, x - min_dist) / spread);
+      double actual   = 1.0 / (1.0 + params.a * std::pow(x, 2.0 * params.b));
+      double residual = actual - expected;
+      squared_error += residual * residual;
+    }
+    EXPECT_LT(squared_error / n_points, max_mse);
+  }
+}
 
 struct SmoothKnnResult {
   std::vector<float> sigmas;
