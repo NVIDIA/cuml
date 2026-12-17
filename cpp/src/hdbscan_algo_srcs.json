@@ -1,0 +1,7 @@
+{
+  "srcs": [
+    "hdbscan/hdbscan.cu",
+    "hdbscan/condensed_hierarchy.cu",
+    "hdbscan/prediction_data.cu"
+  ]
+}

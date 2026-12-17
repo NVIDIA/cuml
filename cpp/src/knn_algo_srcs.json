@@ -1,0 +1,7 @@
+{
+  "srcs": [
+    "knn/knn.cu",
+    "knn/knn_sparse.cu",
+    "kde/kde.cu"
+  ]
+}
