@@ -64,7 +64,7 @@ std::unique_ptr<raft::sparse::COO<float, int>> get_graph(const raft::handle_t& h
  * @param[in] X: pointer to input array
  * @param[in] n: n_samples of input array
  * @param[in] d: n_features of input array
- * @param[in] graph: pointer to raft::sparse::COO object computed using ML::UMAP::get_graph
+ * @param[in] graph Row-sorted graph from ML::UMAP::get_graph, preserved for subsequent calls
  * @param[in] params: pointer to ML::UMAPParams object
  * @param[out] embeddings: pointer to current embedding with shape n * n_components, stores updated
  * embeddings on executing refine
@@ -85,7 +85,7 @@ void refine(const raft::handle_t& handle,
  * @param[in] X: pointer to input array
  * @param[in] n: n_samples of input array
  * @param[in] d: n_features of input array
- * @param[in] graph: pointer to raft::sparse::COO object computed using ML::UMAP::get_graph
+ * @param[in] graph Row-sorted graph from ML::UMAP::get_graph, preserved for subsequent calls
  * @param[in] params: pointer to ML::UMAPParams object
  * @param[out] embeddings: pointer to current embedding with shape n * n_components, stores updated
  * embeddings on executing refine
@@ -95,6 +95,23 @@ void init_and_refine(const raft::handle_t& handle,
                      int n,
                      int d,
                      raft::sparse::COO<float, int>* graph,
+                     UMAPParams* params,
+                     float* embeddings);
+
+/**
+ * Initialize and optimize an embedding, consuming the graph as workspace.
+ *
+ * @param[in] handle RAFT handle
+ * @param[in] n Number of samples
+ * @param[in] d Number of features
+ * @param[in] graph Owned, row-sorted square adjacency matrix
+ * @param[in] params UMAP parameters. Set init to 2 for an existing embedding.
+ * @param[in,out] embeddings Embedding of shape (n, n_components)
+ */
+void init_and_refine(const raft::handle_t& handle,
+                     int n,
+                     int d,
+                     std::unique_ptr<raft::sparse::COO<float>> graph,
                      UMAPParams* params,
                      float* embeddings);
 

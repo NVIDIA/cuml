@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2019-2025, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -25,12 +25,13 @@ void run(int m,
          T* embedding,
          int n_epochs,
          cudaStream_t stream,
+         bool reuse_weights,
          int algorithm = 0)
 {
   switch (algorithm) {
     case 0:
       SimplSetEmbed::Algo::launcher<T, nnz_t, TPB_X>(
-        m, n, coo, params, embedding, n_epochs, stream);
+        m, n, coo, params, embedding, n_epochs, stream, reuse_weights);
   }
 }
 }  // namespace SimplSetEmbed
