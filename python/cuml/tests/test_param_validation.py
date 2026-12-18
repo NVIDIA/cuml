@@ -14,12 +14,9 @@ import pytest
 import cuml
 from cuml.cluster import KMeans
 from cuml.compose import ColumnTransformer
+from cuml.explainer.sampling import kmeans_sampling
 from cuml.internals.base import Base
-from cuml.internals.outputs import (
-    FIT_LIKE_METHODS,
-    exit_internal_context,
-    mlfunc,
-)
+from cuml.internals.outputs import FIT_LIKE_METHODS, mlfunc
 from cuml.internals.param_validation import (
     AnyOf,
     ArrayLike,
@@ -319,10 +316,9 @@ class _Fittable(Base):
     @mlfunc(set_input_type=True)
     def fit(self, X, y=None):
         if self.inner is not None:
-            # Use a user provided estimator like a meta-estimator should
-            # (see the developer guide): exit the internal context so the
-            # inner estimator is validated, and pin the output type
-            with exit_internal_context(), cuml.using_output_type("numpy"):
+            # Use a user provided estimator like a meta-estimator does,
+            # pinning the output type (see the developer guide)
+            with cuml.using_output_type("numpy"):
                 self.inner.fit(X)
                 pred = self.inner.predict(X)
             # numpy-only code, like sklearn's `OneVsRestClassifier.predict`
@@ -369,7 +365,7 @@ def test_fit_like_methods_validate_params(method):
         getattr(_Fittable(a=-1), method)(X)
 
 
-def test_exit_internal_context_validates_inner_estimator():
+def test_nested_fit_validates_inner_estimator():
     # The outer estimator is valid, the error comes from the inner one
     inner = _Fittable(a=-1)
     with pytest.raises(
@@ -396,6 +392,15 @@ def test_column_transformer_validates_inner_estimator():
         InvalidParameterError, match="'init' parameter of KMeans"
     ):
         ct.fit(X)
+
+
+def test_estimator_created_by_cuml_is_validated():
+    # `kmeans_sampling` creates a `KMeans` from its own arguments
+    X = np.random.default_rng(0).normal(size=(30, 2))
+    with pytest.raises(
+        InvalidParameterError, match="'n_clusters' parameter of KMeans"
+    ):
+        kmeans_sampling(X, k=0)
 
 
 @pytest.mark.parametrize("output_type", [None, "cupy", "cudf", "pandas"])

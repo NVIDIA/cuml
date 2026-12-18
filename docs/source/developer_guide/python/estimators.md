@@ -426,22 +426,12 @@ them again when inheriting.
 Validation runs at the start of every fit-like method (`fit`, `fit_transform`,
 `fit_predict`, `partial_fit`) decorated with `@mlfunc`, and raises an
 `InvalidParameterError` (a subclass of both `ValueError` and `TypeError`) with
-the same message format as scikit-learn. It is skipped for calls made from
-within another `@mlfunc` method, since cuML code is responsible for passing
-valid values to estimators it creates. Two consequences:
+the same message format as scikit-learn. This includes calls made from within
+other cuML code, for example a meta-estimator fitting a user-provided
+estimator, or a function that creates an estimator from its arguments.
 
-- A meta-estimator that calls a user-provided estimator must do so inside
-  `exit_internal_context()`, so that the user's estimator is validated. Also
-  pin the output type with `using_output_type`; otherwise the sub-estimator's
-  own `output_type` decides what the meta-estimator gets back:
-
-  ```python
-  with exit_internal_context(), cuml.using_output_type("numpy"):
-      self.estimator_.fit(X, y)
-  ```
-- A code path that doesn't go through `@mlfunc` (for example
-  `KMeansMG.fit` with partitioned input) must call `validate_params(self)`
-  itself.
+A code path that doesn't go through `@mlfunc` (for example `KMeansMG.fit` with
+partitioned input) must call `validate_params(self)` itself.
 
 Constraints only describe the valid values of each parameter on its own.
 Checks that relate parameters to each other or to the input data (for example

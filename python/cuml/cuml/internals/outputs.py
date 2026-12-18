@@ -31,7 +31,7 @@ __all__ = (
 
 OUTPUT_TYPES = ("input", "numpy", "cupy", "cudf", "pandas")
 
-# Methods that validate an estimator's hyperparameters when called by a user
+# Methods that validate an estimator's hyperparameters
 FIT_LIKE_METHODS = ("fit", "fit_transform", "fit_predict", "partial_fit")
 
 
@@ -729,9 +729,7 @@ def mlfunc(
 
     - Fit-like methods (``fit``, ``fit_transform``, ``fit_predict`` and
       ``partial_fit``) on estimators validate the estimator's hyperparameters
-      against its ``_parameter_constraints``. This is skipped when called
-      from within another ``mlfunc``, where the caller is responsible for
-      passing valid parameters.
+      against its ``_parameter_constraints``.
 
     - Inference methods should preserve the index of the input in the output.
       To enable this for a method, set ``preserve_index=True``.
@@ -848,7 +846,7 @@ def mlfunc(
             index = None
 
         with enter_internal_context() as was_external:
-            if validate and was_external:
+            if validate:
                 validate_params(model)
 
             if set_input_type is True:
