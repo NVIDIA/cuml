@@ -615,7 +615,7 @@ class KMeans(
     _parameter_constraints = {
         "n_clusters": [Int(ge=1)],
         "max_iter": [Int(ge=0)],
-        "tol": [Float(ge=0)],
+        "tol": [Float(gt=0)],
         "random_state": [RandomState()],
         "init": [
             Options("scalable-k-means++", "k-means||", "k-means++", "random"),
@@ -646,6 +646,9 @@ class KMeans(
 
     @classmethod
     def _params_from_cpu(cls, model):
+        if model.tol == 0:
+            raise UnsupportedOnGPU("`tol=0` is not supported")
+
         if callable(model.init):
             raise UnsupportedOnGPU(f"`init={model.init!r}` is not supported")
         elif isinstance(model.init, str):
