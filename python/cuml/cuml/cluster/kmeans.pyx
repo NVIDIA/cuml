@@ -614,7 +614,7 @@ class KMeans(
 
     _parameter_constraints = {
         "n_clusters": [Int(ge=1)],
-        "max_iter": [Int(ge=1)],
+        "max_iter": [Int(ge=0)],
         "tol": [Float(ge=0)],
         "random_state": [RandomState()],
         "init": [
