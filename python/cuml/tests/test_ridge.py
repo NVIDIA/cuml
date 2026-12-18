@@ -339,6 +339,15 @@ def test_ridge_invalid_alpha():
         model.fit(X, y)
 
 
+@pytest.mark.parametrize("alpha", [[np.nan], [0.1, np.nan, 10.0]])
+def test_ridge_nan_alpha_array(alpha):
+    X, y = make_regression(n_targets=len(alpha), random_state=42)
+
+    model = cuml.Ridge(alpha=np.array(alpha))
+    with pytest.raises(ValueError, match="alpha must be non-negative"):
+        model.fit(X, y)
+
+
 def test_eig_solver_invalid():
     model = cuml.Ridge(solver="eig")
 

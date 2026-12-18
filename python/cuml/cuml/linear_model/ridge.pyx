@@ -419,7 +419,7 @@ class Ridge(InteropMixin,
             alpha = self.alpha
         else:
             alpha = cp.asarray(self.alpha, dtype=X.dtype).ravel()
-            if (alpha < 0).any():
+            if not (alpha >= 0).all():
                 raise ValueError(f"alpha must be non-negative, got {self.alpha}")
             if alpha.shape[0] == 1:
                 alpha = alpha.item()
