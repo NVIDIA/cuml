@@ -106,3 +106,12 @@ def test_invalid_inputs():
 
     with pytest.raises(ValueError):
         AgglomerativeClustering(n_clusters=500).fit(X)
+
+
+@pytest.mark.parametrize("metric", ["l1", "cityblock", "manhattan", "cosine"])
+def test_pairwise_connectivity_rejects_non_euclidean_metric(metric):
+    X, _ = make_blobs(n_samples=50, random_state=0)
+
+    model = AgglomerativeClustering(metric=metric, connectivity="pairwise")
+    with pytest.raises(ValueError, match="connectivity='pairwise'"):
+        model.fit(X)
