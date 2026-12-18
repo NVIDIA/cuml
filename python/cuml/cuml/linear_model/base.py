@@ -4,6 +4,7 @@ import cupy as cp
 import cupyx.scipy.sparse as cp_sp
 import cupyx.scipy.sparse.linalg
 import numpy as np
+from cupyx.scipy.linalg import solve_triangular
 
 from cuml.common.doc_utils import generate_docstring
 from cuml.common.sparse import sparse_gram
@@ -210,10 +211,21 @@ def _fit_cholesky(X, y, alpha):
         A = sparse_gram(X) if X_is_sparse else X.T.dot(X)
         B = X.T.dot(y)
 
+    # Roundoff can let a singular `A` factor with a tiny pivot, giving an
+    # arbitrary solution instead of the minimum-norm one. Treat a pivot this
+    # small relative to its diagonal entry as a failed factorization. Exactly
+    # singular systems measure at <1 * N * eps.
+    tol = 10 * N * np.finfo(X.dtype).eps
+
     def _solve(A, B):
         """Returns the `w` solution of `A @ w = B`"""
         with cupyx.errstate(linalg="raise"):
-            coef = cupyx.lapack.posv(A, B)
+            L = cp.linalg.cholesky(A)
+        if (cp.diag(L) ** 2 < tol * cp.diag(A)).any():
+            raise cp.linalg.LinAlgError
+        coef = solve_triangular(
+            L.T, solve_triangular(L, B, lower=True), lower=False
+        )
         if cp.isnan(coef).any():
             raise cp.linalg.LinAlgError
         return coef
