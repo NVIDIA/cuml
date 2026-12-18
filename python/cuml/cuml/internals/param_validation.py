@@ -30,7 +30,6 @@ Checks that relate several parameters to each other, or parameters to the
 input data, are not expressed here and stay in the estimator's code.
 """
 
-import functools
 import math
 import numbers
 
@@ -337,7 +336,6 @@ def as_constraint(spec) -> Constraint:
     raise TypeError(f"Unsupported parameter constraint {spec!r}")
 
 
-@functools.cache
 def get_parameter_constraints(cls) -> dict[str, Constraint]:
     """The constraints for ``cls``, merged with those of its parent classes."""
     merged = {}
