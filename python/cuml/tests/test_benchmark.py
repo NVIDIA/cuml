@@ -189,7 +189,8 @@ def test_keyword_selection_resolved_profiles(document, tmp_path):
         select_plan(plan, "rows=64")
 
 
-def test_cli_collect_only(document, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("prefix", [[], ["run"]])
+def test_cli_collect_only(document, tmp_path, monkeypatch, capsys, prefix):
     document["providers"] = ["cuml", "scikit-learn"]
     document["cases"][0]["providers"] = ["cuml"]
     document["cases"].append(
@@ -213,6 +214,7 @@ def test_cli_collect_only(document, tmp_path, monkeypatch, capsys):
     )
     monkeypatch.setattr(cuml_backend.CumlBackend, "prepare_process", forbidden)
     argv = [
+        *prefix,
         "--suite",
         str(path),
         "--provider",
@@ -240,9 +242,10 @@ def test_cli_collect_only(document, tmp_path, monkeypatch, capsys):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("prefix", [[], ["run"]])
 @pytest.mark.parametrize("expression", ["PCA", "-missing or PCA"])
 def test_cli_keyword_workers_and_resume(
-    document, tmp_path, monkeypatch, expression
+    document, tmp_path, monkeypatch, expression, prefix
 ):
     monkeypatch.delenv("CUML_ACCEL_ENABLED", raising=False)
     document["cases"].append(_request(estimator="TruncatedSVD"))
@@ -257,6 +260,7 @@ def test_cli_keyword_workers_and_resume(
         str(output),
     ]
     expected = select_plan(load_suite(path), "PCA").runs[0].cases
+    argv = [*prefix, *argv]
     assert cli.main([*argv, f"-k={expression}"]) == 0
     artifact_path = output / "scikit-learn.json"
     artifact = json.loads(artifact_path.read_text())
@@ -293,6 +297,53 @@ def test_cli_keyword_errors_do_not_write(document, tmp_path, expression):
             )
         assert exc.value.code == 2
         assert not output.exists()
+
+
+@pytest.mark.parametrize("flag", ["-h", "--help"])
+def test_cli_subcommand_help_without_suite_loading(monkeypatch, capsys, flag):
+    def forbidden(*args, **kwargs):
+        pytest.fail("top-level and comparison help must not load suites")
+
+    monkeypatch.setattr(cli, "_suite_aware_parser", forbidden)
+    for arguments in ([flag], ["compare", flag]):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(arguments)
+        assert exc.value.code == 0
+        text = capsys.readouterr().out
+        if arguments == [flag]:
+            assert "{run,compare}" in text
+            assert "without a subcommand" in text
+        else:
+            assert "--baseline" in text
+
+
+def test_cli_run_help_discovers_profiles(document, tmp_path, capsys):
+    path = _write_suite(tmp_path, document)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["run", "--suite", str(path), "--help"])
+    assert exc.value.code == 0
+    text = capsys.readouterr().out
+    assert "--collect-only" in text
+    assert "--profile {" in text
+    assert "cuml.benchmark run" in text
+
+
+def test_cli_empty_arguments_default_to_run(document, tmp_path, monkeypatch):
+    plan = load_suite(_write_suite(tmp_path, document))
+    monkeypatch.setattr(cli, "load_suite_reference", lambda *args: plan)
+    calls = []
+    monkeypatch.setattr(
+        cli, "_run_plan", lambda *args, **kwargs: calls.append(args)
+    )
+    assert cli.main([]) == 0
+    assert len(calls) == 1
+
+
+def test_cli_unknown_subcommand(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["unknown"])
+    assert exc.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
 
 
 def test_provider_qualified_estimator_workers(document, tmp_path, monkeypatch):

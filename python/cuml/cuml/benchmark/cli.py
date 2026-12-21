@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import json
 import logging
 import re
 import sys
@@ -40,15 +41,11 @@ def _entrypoint() -> list[str]:
     return [sys.executable, "-m", "cuml.benchmark"]
 
 
-def _parser(
+def _add_run_arguments(
+    parser: argparse.ArgumentParser,
     profile_names: tuple[str, ...] | None = None,
-) -> argparse.ArgumentParser:
-    """Build the benchmark argument parser with suite profile choices."""
-    parser = argparse.ArgumentParser(
-        prog=" ".join(_entrypoint())
-        if __package__ == "benchmark"
-        else "python -m cuml.benchmark"
-    )
+) -> None:
+    """Register benchmark options, including suite-specific profile choices."""
     parser.add_argument(
         "--suite",
         default=DEFAULT_SUITE,
@@ -112,7 +109,6 @@ def _parser(
         action="store_true",
         help="report every warmup and measurement repetition",
     )
-    return parser
 
 
 def _output_suite_name(suite) -> str:
@@ -154,17 +150,33 @@ def default_output_path(suite, now: dt.datetime | None = None) -> Path:
 
 
 def _suite_aware_parser(argv: list[str]) -> argparse.ArgumentParser:
-    """Build an argument parser using the selected suite's profiles."""
+    """Discover dynamic profiles only for benchmark execution commands."""
     probe = argparse.ArgumentParser(add_help=False)
     probe.add_argument("--suite", default=DEFAULT_SUITE)
     probed, _ = probe.parse_known_args(argv)
     try:
         return _parser(suite_profile_names(probed.suite))
     except SuiteError:
-        # Full parsing and suite loading below will report the actionable
-        # manifest error. Generic help should remain available meanwhile.
-        pass
-    return _parser()
+        # Full parsing and suite loading below report invalid manifests.
+        return _parser()
+
+
+def _parser(profile_names: tuple[str, ...] | None = None):
+    """Build real subcommands without loading a suite or preparing providers."""
+    parser = argparse.ArgumentParser(
+        prog=" ".join(_entrypoint())
+        if __package__ == "benchmark"
+        else "python -m cuml.benchmark",
+        epilog="Benchmark options without a subcommand are accepted as 'run'.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("run", help="run benchmark workloads")
+    _add_run_arguments(run, profile_names)
+    run.set_defaults(handler=_run_main, command_parser=run)
+    compare = commands.add_parser("compare", help="compare recorded artifacts")
+    _add_compare_arguments(compare)
+    compare.set_defaults(handler=_compare_main)
+    return parser
 
 
 @contextlib.contextmanager
@@ -218,6 +230,55 @@ def _collect(plan, selected, expression: str) -> None:
     )
 
 
+def _add_compare_arguments(parser: argparse.ArgumentParser) -> None:
+    """Register read-only artifact comparison options."""
+    parser.add_argument(
+        "artifacts",
+        nargs="+",
+        help="provider artifact JSON files (at least two)",
+    )
+    parser.add_argument("--format", choices=["table", "json"], default="table")
+    parser.add_argument(
+        "--baseline",
+        metavar="PATH",
+        help="input artifact used as the speedup baseline (default: first artifact)",
+    )
+    parser.add_argument(
+        "-k",
+        default="",
+        metavar="EXPRESSION",
+        help="filter recorded workloads using benchmark keyword expressions",
+    )
+    parser.set_defaults(command_parser=parser)
+
+
+def _compare_main(args, argument_values: list[str]) -> int:
+    """Compare saved artifacts without loading suites or preparing providers."""
+    from .comparison import compare, render_table
+
+    if len(args.artifacts) < 2:
+        args.command_parser.error(
+            "compare requires at least two artifact files"
+        )
+    try:
+        report = compare(
+            args.artifacts, keyword_expression=args.k, baseline=args.baseline
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(json.dumps(report, indent=2, allow_nan=False))
+    else:
+        from rich.console import Console
+
+        Console().print(render_table(report))
+    if not report["comparable_metrics"]:
+        print("No comparable quality metrics found.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the benchmark command and return its exit status.
 
@@ -226,9 +287,25 @@ def main(argv: list[str] | None = None) -> int:
     argv : list of str, optional
         Command arguments; defaults to sys.argv[1:].
     """
-    argument_values = sys.argv[1:] if argv is None else argv
-    parser = _suite_aware_parser(argument_values)
+    argument_values = list(sys.argv[1:] if argv is None else argv)
+    # Preserve legacy default execution, but let bare --help show subcommands.
+    if not argument_values or (
+        argument_values[0].startswith("-")
+        and argument_values[0] not in {"-h", "--help"}
+    ):
+        argument_values.insert(0, "run")
+    parser = (
+        _suite_aware_parser(argument_values[1:])
+        if argument_values[0] == "run"
+        else _parser()
+    )
     args = parser.parse_args(argument_values)
+    return args.handler(args, argument_values)
+
+
+def _run_main(args, argument_values: list[str]) -> int:
+    """Execute a parsed benchmark command, including legacy worker calls."""
+    parser = args.command_parser
     if args.collect_only and (args.resume or args._worker):
         parser.error(
             "--collect-only cannot be combined with --resume or --_worker"
