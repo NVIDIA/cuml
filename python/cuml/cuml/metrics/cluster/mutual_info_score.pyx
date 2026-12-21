@@ -1,5 +1,5 @@
 #
-# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 from cuml.internals import get_handle
@@ -33,10 +33,6 @@ def cython_mutual_info_score(labels_true, labels_pred) -> float:
     will return the same score value. This can be useful to measure the
     agreement of two independent label assignments strategies on the same
     dataset when the real ground truth is not known.
-
-    The labels in labels_pred and labels_true are assumed to be drawn from a
-    contiguous set (Ex: drawn from {2, 3, 4}, but not from {2, 4}). If your
-    set of labels looks like {2, 4}, convert them to something like {0, 1}.
 
     Parameters
     ----------
