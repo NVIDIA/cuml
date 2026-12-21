@@ -77,7 +77,6 @@ INSTALL_TARGET=install
 BUILD_ALL_GPU_ARCH=0
 SINGLEGPU_CPP_FLAG=""
 NVTX=OFF
-CCACHE=OFF
 CLEAN=0
 BUILD_DISABLE_DEPRECATION_WARNINGS=ON
 BUILD_CUML_TESTS=ON
@@ -221,7 +220,9 @@ while true; do
             CUML_EXTRA_PYTHON_ARGS+=("--linetrace=1" "--profile")
             ;;
         --ccache )
-            CCACHE=ON
+            CUML_EXTRA_CMAKE_ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache"
+                                    "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+                                    "-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache")
             ;;
         --nolibcumltest )
             BUILD_CUML_TESTS=OFF
@@ -287,7 +288,6 @@ if completeBuild || hasArg libcuml || hasArg prims || hasArg bench || hasArg pri
           -DBUILD_CUML_MG_TESTS=${BUILD_CUML_MG_TESTS} \
           -DCUML_USE_TREELITE_STATIC=${BUILD_STATIC_TREELITE} \
           -DNVTX=${NVTX} \
-          -DUSE_CCACHE=${CCACHE} \
           -DDISABLE_DEPRECATION_WARNINGS=${BUILD_DISABLE_DEPRECATION_WARNINGS} \
           -DCMAKE_PREFIX_PATH="${INSTALL_PREFIX}" \
           -DCMAKE_MESSAGE_LOG_LEVEL=${CMAKE_LOG_LEVEL} \

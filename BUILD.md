@@ -182,7 +182,7 @@ $ cmake .. -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX -DCMAKE_CUDA_ARCHITECTURES="80;8
 You may also wish to make use of `ccache` to reduce build times when switching among branches or between debug and release builds:
 
 ```bash
-$ cmake .. -DUSE_CCACHE=ON
+$ cmake .. -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
 ```
 
 There are many options to configure the build process, see the [customizing build section](#custom-build-options).

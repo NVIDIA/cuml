@@ -1,0 +1,5 @@
+{
+  "srcs": [
+    "explainer/tree_shap.cu"
+  ]
+}

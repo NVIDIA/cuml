@@ -59,7 +59,6 @@ option(DISABLE_DEPRECATION_WARNINGS "Disable deprecation warnings " ON)
 option(DISABLE_OPENMP "Disable OpenMP" OFF)
 option(NVTX "Enable nvtx markers" OFF)
 option(SINGLEGPU "Disable all mnmg components and comms libraries" OFF)
-option(USE_CCACHE "Cache build artifacts with ccache" OFF)
 option(CUDA_STATIC_MATH_LIBRARIES "Statically link the CUDA math libraries" OFF)
 option(CUML_USE_CUVS_STATIC "Build and statically link the CUVS library" OFF)
 option(CUML_USE_TREELITE_STATIC "Build and statically link the treelite library" OFF)
@@ -93,7 +92,6 @@ message(VERBOSE "CUML_CPP: Enabling kernelinfo in nvcc: ${CUDA_ENABLE_KERNEL_INF
 message(VERBOSE "CUML_CPP: Enabling lineinfo in nvcc: ${CUDA_ENABLE_LINE_INFO}")
 message(VERBOSE "CUML_CPP: Enabling nvtx markers: ${NVTX}")
 message(VERBOSE "CUML_CPP: Disabling all mnmg components and comms libraries: ${SINGLEGPU}")
-message(VERBOSE "CUML_CPP: Cache build artifacts with ccache: ${USE_CCACHE}")
 message(VERBOSE "CUML_CPP: Statically link the CUDA math libraries: ${CUDA_STATIC_MATH_LIBRARIES}")
 message(VERBOSE "CUML_CPP: Build and statically link CUVS libraries: ${CUML_USE_CUVS_STATIC}")
 message(VERBOSE "CUML_CPP: Build and statically link Treelite library: ${CUML_USE_TREELITE_STATIC}")
@@ -222,12 +220,6 @@ if(SINGLEGPU)
   set(BUILD_CUML_MG_TESTS OFF)
 endif()
 
-if(USE_CCACHE)
-  set(CMAKE_C_COMPILER_LAUNCHER ccache)
-  set(CMAKE_CXX_COMPILER_LAUNCHER ccache)
-  set(CMAKE_CUDA_COMPILER_LAUNCHER ccache)
-endif()
-
 if(NOT BUILD_SHARED_LIBS AND CUML_COMPILE_DYNAMIC_ONLY)
   message(
     VERBOSE
@@ -289,7 +281,7 @@ if(LINK_NVFOREST)
   set(CUML_NVFOREST_TARGET nvforest::nvforest)
 endif()
 
-if(all_algo OR treeshap_algo)
+if(treeshap_algo)
   include(cmake/thirdparty/get_gputreeshap.cmake)
 endif()
 
@@ -344,152 +336,10 @@ if(BUILD_CUML_CPP_LIBRARY)
     target_compile_definitions(cuml_objs PUBLIC CUML_ENABLE_GPU)
   endif()
 
-  if(all_algo OR datasets_algo)
-    target_sources(cuml_objs PRIVATE src/datasets/make_blobs.cu src/datasets/make_regression.cu)
-  endif()
-
-  if(all_algo OR dbscan_algo)
-    target_sources(cuml_objs PRIVATE src/dbscan/dbscan.cu)
-  endif()
-
-  if(all_algo OR decisiontree_algo)
-    target_sources(
-      cuml_objs
-      PRIVATE src/decisiontree/batched-levelalgo/kernels/classification-double.cu
-              src/decisiontree/batched-levelalgo/kernels/classification-float.cu
-              src/decisiontree/batched-levelalgo/kernels/node-split.cu
-              src/decisiontree/batched-levelalgo/kernels/regression-double.cu
-              src/decisiontree/batched-levelalgo/kernels/regression-float.cu
-              src/decisiontree/batched-levelalgo/kernels/weighted-classification-double.cu
-              src/decisiontree/batched-levelalgo/kernels/weighted-classification-float.cu
-              src/decisiontree/batched-levelalgo/kernels/weighted-regression-double.cu
-              src/decisiontree/batched-levelalgo/kernels/weighted-regression-float.cu
-              src/decisiontree/decisiontree.cu
-    )
-  endif()
-
-  if(all_algo OR explainer_algo)
-    target_sources(cuml_objs PRIVATE src/explainer/kernel_shap.cu src/explainer/permutation_shap.cu)
-  endif()
-
-  if(all_algo OR treeshap_algo)
-    target_sources(cuml_objs PRIVATE src/explainer/tree_shap.cu)
-  endif()
-
-  # todo: organize linear models better
-  if(all_algo
-     OR linearregression_algo
-     OR ridge_algo
-     OR lasso_algo
-     OR logisticregression_algo
-  )
-    target_sources(cuml_objs PRIVATE src/glm/glm.cu)
-  endif()
-
-  if(all_algo OR hdbscan_algo)
-    target_sources(
-      cuml_objs PRIVATE src/hdbscan/hdbscan.cu src/hdbscan/condensed_hierarchy.cu
-                        src/hdbscan/prediction_data.cu
-    )
-
-    # When using GCC 13, some maybe-uninitialized warnings appear from CCCL and are treated as
-    # errors. See this issue: https://github.com/NVIDIA/cuml/issues/6225
-    set_property(
-      SOURCE src/hdbscan/condensed_hierarchy.cu
-      APPEND_STRING
-      PROPERTY COMPILE_FLAGS " -Xcompiler=-Wno-maybe-uninitialized"
-    )
-    set_property(
-      SOURCE src/hdbscan/hdbscan.cu
-      APPEND_STRING
-      PROPERTY COMPILE_FLAGS " -Xcompiler=-Wno-maybe-uninitialized"
-    )
-    set_property(
-      SOURCE src/hdbscan/prediction_data.cu
-      APPEND_STRING
-      PROPERTY COMPILE_FLAGS " -Xcompiler=-Wno-maybe-uninitialized"
-    )
-  endif()
-
-  if(all_algo OR kmeans_algo)
-    target_sources(
-      cuml_objs PRIVATE src/kmeans/kmeans_transform.cu src/kmeans/kmeans_fit.cu
-                        src/kmeans/kmeans_predict.cu
-    )
-  endif()
-
-  if(all_algo OR knn_algo)
-    target_sources(cuml_objs PRIVATE src/knn/knn.cu src/knn/knn_sparse.cu src/kde/kde.cu)
-  endif()
-
-  if(all_algo OR hierarchicalclustering_algo)
-    target_sources(cuml_objs PRIVATE src/hierarchy/linkage.cu)
-  endif()
-
-  if(all_algo OR metrics_algo)
-    target_sources(
-      cuml_objs
-      PRIVATE src/metrics/accuracy_score.cu
-              src/metrics/adjusted_rand_index.cu
-              src/metrics/completeness_score.cu
-              src/metrics/entropy.cu
-              src/metrics/homogeneity_score.cu
-              src/metrics/kl_divergence.cu
-              src/metrics/mutual_info_score.cu
-              src/metrics/pairwise_distance.cu
-              src/metrics/r2_score.cu
-              src/metrics/rand_index.cu
-              src/metrics/silhouette_score.cu
-              src/metrics/silhouette_score_batched_double.cu
-              src/metrics/silhouette_score_batched_float.cu
-              src/metrics/trustworthiness.cu
-              src/metrics/v_measure.cu
-    )
-  endif()
-
-  if(all_algo OR pca_algo)
-    target_sources(cuml_objs PRIVATE src/pca/pca.cu)
-  endif()
-
-  if(all_algo OR randomforest_algo)
-    target_sources(cuml_objs PRIVATE src/randomforest/randomforest.cu)
-  endif()
-
-  if(all_algo
-     OR isolationforest_algo
-     OR randomforest_algo
-  )
-    target_sources(cuml_objs PRIVATE src/isolation_forest/isolation_forest.cu)
-  endif()
-
-  # todo: separate solvers better
-  if(all_algo OR solvers_algo)
-    target_sources(
-      cuml_objs PRIVATE src/solver/lars.cu src/solver/solver.cu src/solver/nnls_batched.cu
-    )
-  endif()
-
-  if(all_algo OR spectralclustering_algo)
-    target_sources(
-      cuml_objs PRIVATE src/spectral/spectral_clustering.cu src/spectral/spectral_embedding.cu
-    )
-  endif()
-
-  if(all_algo OR svm_algo)
-    target_sources(cuml_objs PRIVATE src/svm/svc.cu src/svm/svr.cu src/svm/linear.cu)
-  endif()
-
-  if(all_algo OR tsne_algo)
-    target_sources(cuml_objs PRIVATE src/tsne/tsne.cu)
-  endif()
-
-  if(all_algo OR tsvd_algo)
-    target_sources(cuml_objs PRIVATE src/tsvd/tsvd.cu)
-  endif()
-
-  if(all_algo OR umap_algo)
-    target_sources(cuml_objs PRIVATE src/umap/umap.cu)
-  endif()
+  # Sources of each enabled algorithm are listed in `src/<algo>_srcs.json`
+  foreach(algo IN LISTS cuml_selected_algos)
+    rapids_cmake_target_sources(cuml_objs JSON src/${algo}_srcs.json)
+  endforeach()
 
   # Multi-GPU components
   if(NOT SINGLEGPU)

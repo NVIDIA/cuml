@@ -1,0 +1,19 @@
+{
+  "srcs": [
+    "metrics/accuracy_score.cu",
+    "metrics/adjusted_rand_index.cu",
+    "metrics/completeness_score.cu",
+    "metrics/entropy.cu",
+    "metrics/homogeneity_score.cu",
+    "metrics/kl_divergence.cu",
+    "metrics/mutual_info_score.cu",
+    "metrics/pairwise_distance.cu",
+    "metrics/r2_score.cu",
+    "metrics/rand_index.cu",
+    "metrics/silhouette_score.cu",
+    "metrics/silhouette_score_batched_double.cu",
+    "metrics/silhouette_score_batched_float.cu",
+    "metrics/trustworthiness.cu",
+    "metrics/v_measure.cu"
+  ]
+}
