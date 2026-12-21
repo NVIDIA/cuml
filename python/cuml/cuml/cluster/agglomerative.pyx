@@ -57,8 +57,9 @@ class AgglomerativeClustering(ClusterMixin, CMajorInputTagMixin, Base):
         The number of clusters to find.
     metric : str, default="euclidean"
         Metric used to compute the linkage. Can be "euclidean", "l1",
-        "l2", "manhattan", or "cosine". If connectivity is "knn" only
-        "euclidean" is accepted.
+        "l2", "manhattan", or "cosine". If connectivity is "pairwise" only
+        "euclidean" (or its alias "l2") is supported. If connectivity is
+        "knn" only "euclidean" is accepted.
     connectivity : {"pairwise", "knn"}, default="knn"
         The type of connectivity matrix to compute.
          * 'pairwise' will compute the entire fully-connected graph of
@@ -172,8 +173,13 @@ class AgglomerativeClustering(ClusterMixin, CMajorInputTagMixin, Base):
         cdef bool use_knn = self.connectivity == "knn"
 
         if self.metric not in _metrics_mapping:
-            raise ValueError("metric={self.metric!r} not supported")
+            raise ValueError(f"metric={self.metric!r} not supported")
         cdef DistanceType metric = _metrics_mapping[self.metric]
+        if not use_knn and metric != DistanceType.L2SqrtExpanded:
+            raise ValueError(
+                f"metric={self.metric!r} is not supported with "
+                "connectivity='pairwise', only 'euclidean' (or 'l2') is supported"
+            )
 
         cdef size_t n_clusters = self.n_clusters
         if n_clusters < 1 or n_clusters > n_rows:

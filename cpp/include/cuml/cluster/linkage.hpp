@@ -22,8 +22,10 @@ namespace linkage {
  * @param[in] n_rows: number of rows in X
  * @param[in] n_cols: number of columns in X
  * @param[in] n_clusters: the number of clusters to fit.
- * @param[in] metric: distance metric to use. Must be supported by the
- *            dense pairwise distances API.
+ * @param[in] metric: distance metric to use. When `use_knn` is false, only
+ *            `L2Expanded` and `L2SqrtExpanded` are supported and any other
+ *            metric raises an exception. When `use_knn` is true, connecting a
+ *            disconnected k-NN graph requires `L2SqrtExpanded`.
  * @param[out] children: the output dendrogram, shape=(n_rows - 1, 2), C contiguous
  * @param[out] labels: the output labels, shape=(n_rows,)
  * @param[out] distances: optional output of distances between nodes, shape=(n_rows - 1,)
