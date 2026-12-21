@@ -1282,3 +1282,48 @@ def test_hdbscan_data_memory_type(n_clusters, build_algo, data_on_device):
     ).fit(X)
 
     assert adjusted_rand_score(cuml_agg.labels_, sk_agg.labels_) > 0.9
+
+
+def test_hdbscan_nn_descent_host_input():
+    # Regression test for gh-8879. Two small blobs next to each other and a
+    # large one far away give a kNN graph with three components. Host input
+    # used to stay in host memory with `nn_descent`, which joined the
+    # components through random points (labeling every point here as noise)
+    # and broke the prediction functions.
+    rng = np.random.default_rng(0)
+    X = np.vstack(
+        [
+            rng.normal([0, 0], 0.5, (40, 2)),
+            rng.normal([60, 0], 1.0, (300, 2)),
+            rng.normal([6, 0], 0.5, (40, 2)),
+        ]
+    ).astype(np.float32)
+    kwargs = dict(
+        min_cluster_size=50,
+        min_samples=5,
+        gen_min_span_tree=True,
+        prediction_data=True,
+    )
+
+    expected = HDBSCAN(build_algo="brute_force", **kwargs).fit(cp.asarray(X))
+    model = HDBSCAN(build_algo="nn_descent", **kwargs).fit(X)
+
+    assert isinstance(model.labels_, np.ndarray)
+    assert model.n_clusters_ == expected.n_clusters_ == 2
+    assert (
+        adjusted_rand_score(model.labels_, cp.asnumpy(expected.labels_)) > 0.9
+    )
+
+    # The two small blobs are joined to each other by one short edge, not
+    # through the far blob.
+    mst = model.minimum_spanning_tree_.to_numpy()
+    first, last = mst[:, :2] < 40, mst[:, :2] >= 340
+    bridge = (first[:, 0] & last[:, 1]) | (last[:, 0] & first[:, 1])
+    assert bridge.sum() == 1
+    assert mst[bridge, 2][0] < 10
+
+    centers = np.array([[0, 0], [6, 0], [60, 0]], dtype=np.float32)
+    labels, _ = approximate_predict(model, centers)
+    assert labels[0] == labels[1] != labels[2] != -1
+    assert all_points_membership_vectors(model).shape == (X.shape[0], 2)
+    assert membership_vector(model, centers).shape == (3, 2)
