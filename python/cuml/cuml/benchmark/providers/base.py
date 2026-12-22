@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from ..backends.base import Backend, InputRepresentation
+    from ..suite import ResolvedCase
 
 
 @dataclass(frozen=True)
@@ -23,11 +25,54 @@ class EstimatorSpec:
 
 
 @dataclass(frozen=True)
+class EstimatorConfiguration:
+    """Serializable provider decision, safe to send to a timeout worker."""
+
+    spec: EstimatorSpec
+    parameters: Mapping[str, Any]
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Provider:
     """Bind an estimator catalog to its execution backend."""
 
     backend: Backend
     catalog: Mapping[str, EstimatorSpec]
+    policy_name: str | None = None
+
+    def configure(self, policy: str | None) -> Provider:
+        """Select the named policy for one provider run."""
+        if policy is not None:
+            raise ValueError(f"unknown policy {policy!r}")
+        return self
+
+    def run_metadata(self) -> dict[str, Any]:
+        return {}
+
+    def validate_case(self, case: ResolvedCase) -> None:
+        """Check provider-specific workload constraints."""
+
+    def configure_estimator(
+        self, case: ResolvedCase
+    ) -> EstimatorConfiguration:
+        return EstimatorConfiguration(
+            self.estimator_spec(case.estimator), case.parameters
+        )
+
+    @contextmanager
+    def prepare_estimator(
+        self, config: EstimatorConfiguration, runtime: Any
+    ) -> Iterator[Callable[[], Any]]:
+        """Load once and scope construction and execution to this case."""
+        estimator_class = self.backend.load_estimator(config.spec)
+
+        def make_estimator() -> Any:
+            return self.backend.construct_estimator(
+                estimator_class, dict(config.parameters), runtime
+            )
+
+        yield make_estimator
 
     def convert_data(
         self,
