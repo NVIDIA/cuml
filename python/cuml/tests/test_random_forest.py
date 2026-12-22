@@ -19,6 +19,7 @@ from sklearn.datasets import (
     load_breast_cancer,
     load_iris,
     make_classification,
+    make_hastie_10_2,
     make_regression,
 )
 from sklearn.ensemble import RandomForestClassifier as skrfc
@@ -390,6 +391,33 @@ def test_rf_regressor_sample_weight_zero_distribution_matches_sklearn(
         sk_r2_score(y, sk_model.predict(X), sample_weight=sample_weight),
         abs=1e-6,
     )
+
+
+def test_rf_classifier_bootstrap_min_samples_leaf():
+    X, y = make_hastie_10_2(n_samples=20, random_state=1)
+    X = X.astype(np.float32)
+    min_samples_leaf = 5
+    clf = curfc(
+        min_samples_leaf=min_samples_leaf,
+        n_estimators=1,
+        n_bins=X.shape[0],
+        random_state=1,
+        bootstrap=True,
+        oob_score=True,
+    )
+    with pytest.warns(UserWarning, match="Some inputs do not have OOB scores"):
+        clf.fit(X, y)
+
+    # With one tree, the in-bag rows are exactly those with no OOB prediction.
+    in_bag = np.all(as_numpy(clf.oob_decision_function_) == 0, axis=1)
+    tl_model = clf.as_treelite()
+    leaf_ids = treelite.gtil.predict_leaf(tl_model, X, nthread=1)[:, 0]
+    leaves = np.unique(leaf_ids)
+    in_bag_leaves, counts = np.unique(leaf_ids[in_bag], return_counts=True)
+
+    assert leaves.size > 1
+    np.testing.assert_array_equal(in_bag_leaves, leaves)
+    assert counts.min() >= min_samples_leaf
 
 
 @pytest.mark.parametrize("datatype", [np.float32, np.float64])

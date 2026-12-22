@@ -27,6 +27,7 @@
 
 #include <cub/block/block_scan.cuh>
 #include <cuda/std/functional>
+#include <thrust/reduce.h>
 #include <thrust/transform_reduce.h>
 
 #include <algorithm>
@@ -250,6 +251,8 @@ struct Builder {
   std::int64_t* column_samples;
   /** temporary row IDs for row-wise out-of-place partitioning */
   std::int64_t* partition_row_ids;
+  /** temporary bootstrap draw counts, partitioned alongside the row IDs */
+  std::int64_t* partition_multiplicities = nullptr;
   /** rmm device workspace buffer */
   rmm::device_uvector<char> d_buff;
   /** pinned host buffer to store the trained nodes */
@@ -270,7 +273,8 @@ struct Builder {
           rmm::device_uvector<std::int64_t>* row_ids,
           int n_outputs,
           const QuantilesT& q,
-          bool row_major = false)
+          bool row_major                                              = false,
+          rmm::device_uvector<std::int64_t>* bootstrap_multiplicities = nullptr)
     : handle(handle),
       builder_stream(s),
       treeid(treeid),
@@ -286,7 +290,8 @@ struct Builder {
               ML::narrow_cast<std::int64_t>(row_ids->size()),
               std::max(std::int64_t{1}, std::int64_t(params.max_features * n_cols)),
               row_ids->data(),
-              n_outputs},
+              n_outputs,
+              bootstrap_multiplicities == nullptr ? nullptr : bootstrap_multiplicities->data()},
       quantiles(q),
       d_buff(0, builder_stream),
       distributed(raft::resource::comms_initialized(handle) && handle.get_comms().get_size() > 1)
@@ -358,16 +363,17 @@ struct Builder {
     auto workload_info_bytes = ML::checked_mul<std::size_t>(sizeof(WorkloadInfo), max_blocks_dimx);
     auto column_samples_bytes =
       ML::checked_mul<std::size_t>(sizeof(std::int64_t), max_batch, dataset.n_sampled_cols);
-    auto partition_row_ids_bytes =
-      ML::checked_mul<std::size_t>(sizeof(std::int64_t), dataset.n_sampled_rows);
+    auto partition_buffer_bytes = calculateAlignedBytes(
+      ML::checked_mul<std::size_t>(sizeof(std::int64_t), dataset.n_sampled_rows));
 
-    d_wsize += calculateAlignedBytes(histograms_bytes);         // histograms
-    d_wsize += calculateAlignedBytes(mutex_bytes);              // mutex
-    d_wsize += calculateAlignedBytes(splits_bytes);             // splits
-    d_wsize += calculateAlignedBytes(work_items_bytes);         // d_work_Items
-    d_wsize += calculateAlignedBytes(workload_info_bytes);      // workload_info
-    d_wsize += calculateAlignedBytes(column_samples_bytes);     // column_samples
-    d_wsize += calculateAlignedBytes(partition_row_ids_bytes);  // partition row IDs
+    d_wsize += calculateAlignedBytes(histograms_bytes);      // histograms
+    d_wsize += calculateAlignedBytes(mutex_bytes);           // mutex
+    d_wsize += calculateAlignedBytes(splits_bytes);          // splits
+    d_wsize += calculateAlignedBytes(work_items_bytes);      // d_work_Items
+    d_wsize += calculateAlignedBytes(workload_info_bytes);   // workload_info
+    d_wsize += calculateAlignedBytes(column_samples_bytes);  // column_samples
+    d_wsize += partition_buffer_bytes;                       // partition row IDs
+    if (dataset.bootstrap_multiplicities != nullptr) { d_wsize += partition_buffer_bytes; }
     d_wsize += packedHistogramWorkspaceSize(max_len_histograms);
 
     // all nodes in the tree
@@ -399,8 +405,8 @@ struct Builder {
     auto workload_info_bytes = ML::checked_mul<std::size_t>(sizeof(WorkloadInfo), max_blocks_dimx);
     auto column_samples_bytes =
       ML::checked_mul<std::size_t>(sizeof(std::int64_t), max_batch, dataset.n_sampled_cols);
-    auto partition_row_ids_bytes =
-      ML::checked_mul<std::size_t>(sizeof(std::int64_t), dataset.n_sampled_rows);
+    auto partition_buffer_bytes = calculateAlignedBytes(
+      ML::checked_mul<std::size_t>(sizeof(std::int64_t), dataset.n_sampled_rows));
     // device
     histograms = reinterpret_cast<BinT*>(d_wspace);
     d_wspace += calculateAlignedBytes(histograms_bytes);
@@ -415,7 +421,11 @@ struct Builder {
     column_samples = reinterpret_cast<std::int64_t*>(d_wspace);
     d_wspace += calculateAlignedBytes(column_samples_bytes);
     partition_row_ids = reinterpret_cast<std::int64_t*>(d_wspace);
-    d_wspace += calculateAlignedBytes(partition_row_ids_bytes);
+    d_wspace += partition_buffer_bytes;
+    if (dataset.bootstrap_multiplicities != nullptr) {
+      partition_multiplicities = reinterpret_cast<std::int64_t*>(d_wspace);
+      d_wspace += partition_buffer_bytes;
+    }
     packed_histograms = reinterpret_cast<void*>(d_wspace);
     d_wspace += packedHistogramWorkspaceSize(max_len_histograms);
 
@@ -443,14 +453,24 @@ struct Builder {
     // Total training weight across all ranks for this tree.
     auto root_weight = static_cast<double>(global_sampled_rows);
     if constexpr (ObjectiveT::weighted) {
-      auto weights      = dataset.sample_weight;
-      auto local_weight = thrust::transform_reduce(
-        rmm::exec_policy(builder_stream),
-        dataset.row_ids,
-        dataset.row_ids + dataset.n_sampled_rows,
-        [weights] __device__(std::int64_t row) -> double { return weights[row]; },
-        0.0,
-        cuda::std::plus{});
+      double local_weight = 0.0;
+      if (dataset.n_sampled_rows != 0) {
+        if (auto counts = dataset.bootstrap_multiplicities; counts != nullptr) {
+          local_weight = static_cast<double>(thrust::reduce(rmm::exec_policy(builder_stream),
+                                                            counts,
+                                                            counts + dataset.n_sampled_rows,
+                                                            std::int64_t{0}));
+        } else {
+          auto weights = dataset.sample_weight;
+          local_weight = thrust::transform_reduce(
+            rmm::exec_policy(builder_stream),
+            dataset.row_ids,
+            dataset.row_ids + dataset.n_sampled_rows,
+            [weights] __device__(std::int64_t row) -> double { return weights[row]; },
+            0.0,
+            cuda::std::plus{});
+        }
+      }
       root_weight = globalSum(local_weight);
     }
 
@@ -592,6 +612,7 @@ struct Builder {
                                                       n_partition_blocks,
                                                       work_items.size(),
                                                       partition_row_ids,
+                                                      partition_multiplicities,
                                                       builder_stream);
     RAFT_CUDA_TRY(cudaPeekAtLastError());
     raft::common::nvtx::pop_range();
