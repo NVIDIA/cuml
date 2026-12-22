@@ -32,6 +32,7 @@
 
 #include <cuda/std/tuple>
 #include <cuda_runtime.h>
+#include <thrust/copy.h>
 #include <thrust/count.h>
 #include <thrust/device_ptr.h>
 #include <thrust/distance.h>
@@ -41,6 +42,7 @@
 #include <thrust/reduce.h>
 #include <thrust/remove.h>
 #include <thrust/scan.h>
+#include <thrust/sort.h>
 #include <thrust/system/cuda/execution_policy.h>
 
 #include <memory>
@@ -262,46 +264,49 @@ void _get_graph_supervised(const raft::handle_t& handle,
   raft::sparse::op::coo_remove_zeros<value_t>(&ci_graph, graph, stream);
 }
 
-template <typename value_idx, typename value_t, typename umap_inputs, typename nnz_t, int TPB_X>
+template <typename value_t, typename nnz_t, int TPB_X>
 void _refine(const raft::handle_t& handle,
-             const umap_inputs& inputs,
-             UMAPParams* params,
+             int n,
+             int d,
              raft::sparse::COO<value_t>* graph,
-             value_t* embeddings)
+             UMAPParams* params,
+             value_t* embeddings,
+             int init,
+             bool reuse_weights)
 {
   cudaStream_t stream = handle.get_stream().get();
   ML::default_logger().set_level(params->verbosity);
 
-  int n_epochs = get_n_epochs(params, inputs.n);
-  trim_graph(handle, *graph, n_epochs);
+  int n_epochs = get_n_epochs(params, n);
+  raft::sparse::COO<value_t> retained(stream);
+  if (reuse_weights) {
+    trim_graph(handle, *graph, n_epochs);
+  } else {
+    // A caller can refine the same graph with a different epoch count later.
+    // Never prune its edges or shuffle its coordinates away from their weights.
+    auto exec      = raft::resource::get_thrust_policy(handle);
+    auto threshold = get_threshold(handle, *graph, n_epochs);
+    auto keep      = [threshold] __device__(value_t w) { return w >= threshold; };
+    auto weights   = graph->vals();
+    auto count     = static_cast<decltype(graph->nnz)>(
+      thrust::count_if(exec, weights, weights + graph->nnz, keep));
+    RAFT_EXPECTS(count > 0, "Expected at least one retained UMAP edge");
+    if (count != graph->nnz) {
+      retained.allocate(count, n, false, stream);
+      auto edges  = thrust::make_zip_iterator(graph->rows(), graph->cols(), weights);
+      auto output = thrust::make_zip_iterator(retained.rows(), retained.cols(), retained.vals());
+      thrust::copy_if(exec, edges, edges + graph->nnz, weights, output, keep);
+      graph         = &retained;
+      reuse_weights = true;
+    }
+    RAFT_EXPECTS(thrust::is_sorted(exec, graph->rows(), graph->rows() + graph->nnz),
+                 "Expected a row-sorted UMAP graph");
+  }
 
-  /**
-   * Run simplicial set embedding to approximate low-dimensional representation
-   */
+  InitEmbed::run<value_t, nnz_t>(handle, n, d, graph, params, embeddings, stream, init);
+
   SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, graph, params, embeddings, n_epochs, stream);
-}
-
-template <typename value_idx, typename value_t, typename umap_inputs, typename nnz_t, int TPB_X>
-void _init_and_refine(const raft::handle_t& handle,
-                      const umap_inputs& inputs,
-                      UMAPParams* params,
-                      raft::sparse::COO<value_t>* graph,
-                      value_t* embeddings)
-{
-  cudaStream_t stream = handle.get_stream().get();
-  ML::default_logger().set_level(params->verbosity);
-
-  int n_epochs = get_n_epochs(params, inputs.n);
-  trim_graph(handle, *graph, n_epochs);
-
-  // Initialize embeddings
-  InitEmbed::run<value_t, nnz_t>(
-    handle, inputs.n, inputs.d, graph, params, embeddings, stream, params->init);
-
-  // Run simplicial set embedding
-  SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, graph, params, embeddings, n_epochs, stream);
+    n, d, graph, params, embeddings, n_epochs, stream, reuse_weights);
 }
 
 template <typename value_idx, typename value_t, typename umap_inputs, typename nnz_t, int TPB_X>
@@ -349,8 +354,14 @@ void _fit(const raft::handle_t& handle,
   /**
    * Run simplicial set embedding to approximate low-dimensional representation
    */
-  SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, &graph, params, embeddings_ptr, n_epochs, stream.get());
+  SimplSetEmbed::run<value_t, nnz_t, TPB_X>(inputs.n,
+                                            inputs.d,
+                                            &graph,
+                                            params,
+                                            embeddings_ptr,
+                                            n_epochs,
+                                            stream.get(),
+                                            /*reuse_weights=*/true);
   raft::common::nvtx::pop_range();
 
   if (params->callback) params->callback->on_train_end(embeddings_ptr);
@@ -402,7 +413,7 @@ void _fit_supervised(const raft::handle_t& handle,
    * Run simplicial set embedding to approximate low-dimensional representation
    */
   SimplSetEmbed::run<value_t, nnz_t, TPB_X>(
-    inputs.n, inputs.d, &graph, params, embeddings_ptr, n_epochs, stream);
+    inputs.n, inputs.d, &graph, params, embeddings_ptr, n_epochs, stream, /*reuse_weights=*/true);
   raft::common::nvtx::pop_range();
 
   if (params->callback) params->callback->on_train_end(embeddings_ptr);
@@ -560,13 +571,6 @@ void _transform(const raft::handle_t& handle,
   trim_graph(handle, graph_coo, n_epochs);
 
   raft::common::nvtx::push_range("umap::optimization");
-  CUML_LOG_DEBUG("Computing # of epochs for training each sample");
-
-  rmm::device_uvector<value_t> epochs_per_sample(nnz, stream);
-
-  SimplSetEmbedImpl::make_epochs_per_sample(
-    graph_coo.vals(), graph_coo.nnz, n_epochs, epochs_per_sample.data(), stream);
-
   CUML_LOG_DEBUG("Performing optimization");
 
   if (params->callback) {
@@ -584,11 +588,12 @@ void _transform(const raft::handle_t& handle,
                                                             graph_coo.rows(),
                                                             graph_coo.cols(),
                                                             graph_coo.nnz,
-                                                            epochs_per_sample.data(),
+                                                            graph_coo.vals(),
                                                             params->repulsion_strength,
                                                             params,
                                                             n_epochs,
-                                                            stream);
+                                                            stream,
+                                                            /*reuse_weights=*/true);
   params->initial_alpha = original_initial_alpha;
   raft::common::nvtx::pop_range();
 

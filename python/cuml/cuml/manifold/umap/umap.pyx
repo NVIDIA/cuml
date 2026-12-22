@@ -312,6 +312,111 @@ def _build_inverse_graph(X_np, embedding_np, raw_data_np, neighborhoods, min_ver
     return inv_transformed, rows, cols, weights, raw_data_gpu
 
 
+# Give each CSR row a warp so a hub's edges are written in parallel.
+# Keep the offset arithmetic wide even for int32 indptr near INT_MAX.
+_expand_csr_rows = cp.ElementwiseKernel(
+    "raw I indptr",
+    "raw int32 rows",
+    """
+    const int row = i / 32;
+    const long long start = indptr[row];
+    const long long end = indptr[row + 1];
+    for (long long j = start + i % 32; j < end; j += 32) rows[j] = row;
+    """,
+    "umap_expand_csr_rows",
+)
+
+# Check device indices in their original dtype without an edge-sized mask.
+_indices_in_bounds = cp.ReductionKernel(
+    "I index, int64 n",
+    "bool out",
+    "index >= 0 && index < n",
+    "a && b",
+    "out = a",
+    "true",
+    "umap_indices_in_bounds",
+)
+
+# CuPy's COO constructor does not mark sorted, unique coordinates as canonical.
+# Check adjacent pairs without materializing a permutation or a mask per edge.
+_is_canonical_coo = cp.ReductionKernel(
+    "I r0, I c0, I r1, I c1",
+    "bool out",
+    "r0 < r1 || (r0 == r1 && c0 < c1)",
+    "a && b",
+    "out = a",
+    "true",
+    "umap_is_canonical_coo",
+)
+
+
+def _canonical_graph(graph):
+    """Return row-ordered edges, summing duplicates without modifying the input."""
+    # Canonical CSR/CSC can still contain invalid indices. Check before
+    # converting formats or narrowing to the optimizer's int32 vertex IDs.
+    if graph.format in ("csr", "csc"):
+        indices = graph.indices
+        n = graph.shape[0]  # The graph is square and nonempty.
+        if isinstance(indices, np.ndarray):
+            valid = indices.min() >= 0 and indices.max() < n
+        else:
+            valid = _indices_in_bounds(indices, n)
+        if not valid:
+            raise ValueError(f"Expected `graph` indices in [0, {n})")
+
+    if graph.format not in ("csr", "coo"):
+        # Both optimizers require grouped rows for the degree reduction.
+        graph = graph.tocsr()
+    if graph.has_canonical_format:
+        return graph
+
+    if scipy.sparse.issparse(graph):
+        if graph.format == "coo":
+            # SciPy coalesces duplicates during conversion to CSR.
+            return graph.tocsr()
+        graph = graph.copy()
+        graph.sum_duplicates()
+        return graph
+
+    if graph.format == "coo":
+        row, col = graph.row, graph.col
+        if graph.nnz == 1 or _is_canonical_coo(row[:-1], col[:-1], row[1:], col[1:]):
+            return graph
+    if graph.dtype.kind != "f":
+        # Delegate non-floating reductions (e.g. boolean OR) to CuPy.
+        graph = graph.copy()
+        graph.sum_duplicates()
+        return graph
+
+    # CuPy's in-place sum_duplicates would need a private copy in addition
+    # to the sort workspace. Gather directly from the original arrays and
+    # release the sort keys before allocating the sorted coordinates.
+    coo = graph.tocoo(copy=False)
+    order = cp.lexsort(cp.stack((coo.col, coo.row)))
+    row, col, data = coo.row[order], coo.col[order], coo.data[order]
+    del coo, order
+
+    # As in CuPy, sum duplicate weights at their original precision.
+    first = cp.empty(row.size, dtype=cp.bool_)
+    first[0] = True
+    first[1:] = (row[1:] != row[:-1]) | (col[1:] != col[:-1])
+    if not first.all():
+        row, col = row[first], col[first]
+        group = cp.cumsum(first)
+        group -= 1
+        weights = cp.zeros(row.size, dtype=data.dtype)
+        cp.add.at(weights, group, data)
+        data = weights
+    return cupyx.scipy.sparse.coo_matrix((data, (row, col)), shape=graph.shape)
+
+
+def _copy_graph_array(dst, src):
+    if isinstance(src, np.ndarray):
+        dst.set(np.ascontiguousarray(src, dtype=dst.dtype))
+    else:
+        cp.copyto(dst, src, casting="unsafe")
+
+
 cdef class RaftCOO:
     """A wrapper around a `raft::sparse::COO`"""
     cdef unique_ptr[lib.COO] ptr
@@ -327,34 +432,29 @@ cdef class RaftCOO:
         return self
 
     @staticmethod
-    cdef RaftCOO from_cupy_coo(handle, arr):
-        """Create a new instance as a copy of a `cupyx.scipy.sparse.coo_matrix"""
-        def copy_from_cupy(dst_ptr, src, dtype):
-            src = src.astype(dtype, copy=False)
-            size = src.size * src.dtype.itemsize
-            dest_mem = cp.cuda.UnownedMemory(dst_ptr, size, owner=None)
-            dest_mptr = cp.cuda.memory.MemoryPointer(dest_mem, 0)
-            src_mem = cp.cuda.UnownedMemory(src.data.ptr, size, owner=None)
-            src_mptr = cp.cuda.memory.MemoryPointer(src_mem, 0)
-            dest_mptr.copy_from_device(src_mptr, size)
-
+    cdef RaftCOO from_sparse(handle_t* handle, graph):
+        """Fill the private, mutable optimizer graph without staging a CuPy COO."""
+        graph = _canonical_graph(graph)
         cdef RaftCOO self = RaftCOO.__new__(RaftCOO)
-        cdef handle_t* handle_ = <handle_t*><size_t>handle.getHandle()
-        cdef cudaStream_t stream = handle_.get_stream().get()
-        cdef lib.COO* coo = new lib.COO(stream)
-        self.ptr.reset(coo)
-        coo.allocate(arr.nnz, arr.shape[0], False, stream)
-        handle_.sync_stream()
+        cdef cudaStream_t stream = handle.get_stream().get()
+        self.ptr.reset(new lib.COO(stream))
+        self.ptr.get().allocate(graph.nnz, graph.shape[0], False, stream)
 
-        copy_from_cupy(<uintptr_t>coo.vals(), arr.data, np.float32)
-        copy_from_cupy(<uintptr_t>coo.rows(), arr.row, np.int32)
-        copy_from_cupy(<uintptr_t>coo.cols(), arr.col, np.int32)
-
+        # mlfunc runs CuPy on the same per-thread stream as the RAFT handle.
+        vals, rows, cols = self._arrays()
+        _copy_graph_array(vals, graph.data)
+        if graph.format == "csr":
+            _copy_graph_array(cols, graph.indices)
+            _expand_csr_rows(
+                cp.asarray(graph.indptr), rows, size=32 * graph.shape[0]
+            )
+        else:
+            _copy_graph_array(rows, graph.row)
+            _copy_graph_array(cols, graph.col)
         return self
 
-    def view_cupy_coo(self):
-        """Create a new `cupyx.scipy.sparse.coo_matrix` as a view of this COO"""
-        cdef lib.COO* coo = self.get()
+    cdef tuple _arrays(self):
+        cdef lib.COO* coo = self.ptr.get()
 
         def view_as_cupy(ptr, dtype):
             dtype = np.dtype(dtype)
@@ -366,13 +466,20 @@ cdef class RaftCOO:
         rows = view_as_cupy(<uintptr_t>coo.rows(), np.int32)
         cols = view_as_cupy(<uintptr_t>coo.cols(), np.int32)
 
-        return cupyx.scipy.sparse.coo_matrix(((vals, (rows, cols))))
+        return vals, rows, cols
 
-    cdef inline lib.COO* get(self) noexcept nogil:
-        return self.ptr.get()
+    def view_cupy_coo(self):
+        """Create a new `cupyx.scipy.sparse.coo_matrix` as a view of this COO."""
+        cdef lib.COO* coo = self.ptr.get()
+        if coo.nnz == 0:
+            return cupyx.scipy.sparse.coo_matrix((coo.n_rows, coo.n_cols), dtype=np.float32)
+        vals, rows, cols = self._arrays()
+        return cupyx.scipy.sparse.coo_matrix(
+            (vals, (rows, cols)), shape=(coo.n_rows, coo.n_cols)
+        )
 
 
-cdef copy_raft_host_coo_to_scipy_coo(lib.HostCOO &coo):
+cdef copy_raft_host_coo_to_scipy_coo(lib.HostCOO &coo, int n_rows):
     """Copy a `raft::host_coo_matrix` to a `scipy.sparse.coo_matrix`"""
     nnz = coo.get_nnz()
     i32 = ctypes.POINTER(ctypes.c_int)
@@ -380,7 +487,9 @@ cdef copy_raft_host_coo_to_scipy_coo(lib.HostCOO &coo):
     vals = np.ctypeslib.as_array(ctypes.cast(<uintptr_t>coo.vals(), f32), shape=(nnz,))
     rows = np.ctypeslib.as_array(ctypes.cast(<uintptr_t>coo.rows(), i32), shape=(nnz,))
     cols = np.ctypeslib.as_array(ctypes.cast(<uintptr_t>coo.cols(), i32), shape=(nnz,))
-    return scipy.sparse.coo_matrix((vals.copy(), (rows.copy(), cols.copy())))
+    return scipy.sparse.coo_matrix(
+        (vals.copy(), (rows.copy(), cols.copy())), shape=(n_rows, n_rows)
+    )
 
 
 _BUILD_ALGOS = {"auto", "brute_force_knn", "nn_descent"}
@@ -1516,7 +1625,7 @@ class UMAP(
             order="C"
         )
         self.embedding_ = ArrayIndexPair(embedding, index)
-        self.graph_ = copy_raft_host_coo_to_scipy_coo(fss_graph)
+        self.graph_ = copy_raft_host_coo_to_scipy_coo(fss_graph, n_rows)
         self._raw_data = X
         self._sparse_data = X_is_sparse
         self._supervised = y is not None
@@ -1801,6 +1910,25 @@ class UMAP(
         return inv_transformed_gpu
 
 
+def _graph_data_shape(data):
+    # The graph supplies all distances. Validate numeric features in place.
+    data = check_array(
+        data,
+        accept_sparse=True,
+        accept_large_sparse=True,
+        mem_type=None,
+        order=None,
+        input_name="X",
+    )
+    # Finiteness checks skip objects and strings. Preserve the previous
+    # float32 conversion for these inputs without uploading them to the GPU.
+    if data.dtype.kind in "OSUT":
+        check_array(
+            data, dtype="float32", mem_type="host", order=None, input_name="X"
+        )
+    return data.shape
+
+
 def fuzzy_simplicial_set(
     X,
     n_neighbors,
@@ -1823,7 +1951,8 @@ def fuzzy_simplicial_set(
     Parameters
     ----------
     X: array of shape (n_samples, n_features)
-        The data to be modelled as a fuzzy simplicial set.
+        The data to be modelled as a fuzzy simplicial set. Sparse matrices
+        and arrays are supported when both neighbor arrays are supplied.
     n_neighbors: int
         The number of neighbors to use to approximate geodesic distance.
         Larger numbers induce more global estimates of the manifold that can
@@ -1875,10 +2004,13 @@ def fuzzy_simplicial_set(
         of the matrix represents the membership strength of the 1-simplex
         between the ith and jth sample points.
     """
-    X = check_array(X, order="C", dtype="float32", input_name="X")
-
-    cdef int n_rows = X.shape[0]
-    cdef int n_cols = X.shape[1]
+    cdef int n_rows, n_cols
+    cdef bool precomputed = knn_indices is not None and knn_dists is not None
+    if precomputed:
+        n_rows, n_cols = _graph_data_shape(X)
+    else:
+        X = check_array(X, order="C", dtype="float32", input_name="X")
+        n_rows, n_cols = X.shape
 
     cdef lib.UMAPParams params
     params.n_neighbors = n_neighbors
@@ -1891,7 +2023,7 @@ def fuzzy_simplicial_set(
     params.verbosity = logger._verbose_to_level(verbose)
 
     cdef uintptr_t X_ptr, knn_indices_ptr, knn_dists_ptr
-    if knn_indices is not None and knn_dists is not None:
+    if precomputed:
         knn_indices = check_array(
             knn_indices,
             dtype="int64",
@@ -1955,18 +2087,14 @@ def simplicial_set_embedding(
 
     Parameters
     ----------
-    data: array of shape (n_samples, n_features)
-        The source data to be embedded by UMAP.
-    graph: sparse matrix
-        The 1-skeleton of the high dimensional fuzzy simplicial set as
-        represented by a graph for which we require a sparse matrix for the
-        (weighted) adjacency matrix.
-
-        Note: When ``force_serial_epochs`` is enabled (either explicitly or
-        via the auto-default for ``init='spectral'`` with
-        ``n_components <= 512``), the COO is required to be sorted by row
-        for internal CSR conversion. If it is not, it will be sorted internally.
-        To avoid the extra sort, pass a row-sorted COO.
+    data: dense or sparse array-like of shape (n_samples, n_features)
+        The source data. Only its shape is needed after validation.
+    graph: sparse matrix or sparse array of shape (n_samples, n_samples)
+        Weighted adjacency matrix of the fuzzy simplicial set. SciPy and
+        CuPy CSR, CSC and COO inputs are supported. Duplicate weights are
+        summed without modifying the input. Canonical CSR and COO inputs
+        avoid sorting. Supply both directions of a symmetric graph because
+        each edge triggers negative sampling for its source vertex.
     n_components: int
         The dimensionality of the euclidean space into which to embed the data.
     initial_alpha: float
@@ -2034,16 +2162,34 @@ def simplicial_set_embedding(
     embedding: array of shape (n_samples, n_components)
         The optimized of ``graph`` into an ``n_components`` dimensional
         euclidean space.
-    """
-    X = check_array(
-        data,
-        dtype="float32",
-        order="C",
-        input_name="X",
-    )
 
-    cdef int n_rows = X.shape[0]
-    cdef int n_cols = X.shape[1]
+    Notes
+    -----
+    Older cuML versions inferred the graph shape from stored edge indices,
+    which could omit isolated samples at the end of the dataset. If ``data``
+    has the original sample count and order and only trailing isolated
+    samples are missing, restore the shape without changing the edges or
+    weights.
+
+    .. code-block:: python
+
+        n = data.shape[0]
+        coo = graph.tocoo(copy=False)
+        graph = type(coo)((coo.data, (coo.row, coo.col)), shape=(n, n))
+
+    If you cannot verify the sample count and order, regenerate the graph
+    from ``data`` with :func:`fuzzy_simplicial_set`.
+    """
+    cdef int n_rows, n_cols
+    n_rows, n_cols = _graph_data_shape(data)
+    if not is_sparse(graph):
+        raise TypeError("Expected `graph` to be a sparse matrix or sparse array")
+    if graph.shape != (n_rows, n_rows):
+        raise ValueError(
+            f"Expected `graph` with shape {(n_rows, n_rows)}, got {graph.shape}"
+        )
+    if graph.nnz == 0:
+        raise ValueError("Expected `graph` to contain at least one edge")
 
     if a is None or b is None:
         a, b = find_ab_params()
@@ -2090,8 +2236,8 @@ def simplicial_set_embedding(
             f"got {output_metric!r}"
         )
 
-    cdef bool initialized = not isinstance(init, str)
-    if initialized:
+    if not isinstance(init, str):
+        params.init = 2  # Use the supplied embedding.
         embedding = check_array(
             init,
             dtype="float32",
@@ -2112,35 +2258,16 @@ def simplicial_set_embedding(
             " got `{init!r}`"
         )
 
-    graph = graph.tocoo()
-    graph.sum_duplicates()
-    if not isinstance(graph, cupyx.scipy.sparse.coo_matrix):
-        graph = cupyx.scipy.sparse.coo_matrix(graph)
-
     handle = get_handle()
     cdef handle_t* handle_ = <handle_t*><size_t>handle.getHandle()
-    cdef RaftCOO fss_graph = RaftCOO.from_cupy_coo(handle, graph)
+    cdef RaftCOO fss_graph = RaftCOO.from_sparse(handle_, graph)
     cdef uintptr_t embedding_ptr = embedding.data.ptr
-    cdef uintptr_t X_ptr = X.data.ptr
-
-    if initialized:
-        lib.refine(
-            handle_[0],
-            <float*> X_ptr,
-            n_rows,
-            n_cols,
-            fss_graph.get(),
-            &params,
-            <float*> embedding_ptr
-        )
-    else:
-        lib.init_and_refine(
-            handle_[0],
-            <float*> X_ptr,
-            n_rows,
-            n_cols,
-            fss_graph.get(),
-            &params,
-            <float*> embedding_ptr
-        )
+    lib.init_and_refine(
+        handle_[0],
+        n_rows,
+        n_cols,
+        move(fss_graph.ptr),
+        &params,
+        <float*> embedding_ptr,
+    )
     return embedding

@@ -72,9 +72,11 @@ cdef extern from "cuml/manifold/umapparams.h" namespace "ML" nogil:
 
 cdef extern from "raft/sparse/coo.hpp" nogil:
     cdef cppclass COO "raft::sparse::COO<float, int, uint64_t>":
-        COO(cudaStream_t stream)
-        void allocate(uint64_t nnz, int size, bool init, cudaStream_t stream)
+        COO(cudaStream_t stream) except +
+        void allocate(uint64_t nnz, int size, bool init, cudaStream_t stream) except +
         uint64_t nnz
+        int n_rows
+        int n_cols
         float* vals()
         int* rows()
         int* cols()
@@ -179,19 +181,10 @@ cdef extern from "cuml/manifold/umap.hpp" namespace "ML::UMAP" nogil:
                               float* knn_dists,
                               UMAPParams* params) except +
 
-    void refine(handle_t &handle,
-                float* X,
-                int n,
-                int d,
-                COO* cgraph_coo,
-                UMAPParams* params,
-                float* embeddings) except +
-
     void init_and_refine(handle_t &handle,
-                         float* X,
                          int n,
                          int d,
-                         COO* cgraph_coo,
+                         unique_ptr[COO] graph,
                          UMAPParams* params,
                          float* embeddings) except +
 

@@ -81,37 +81,6 @@ inline std::unique_ptr<raft::sparse::COO<float, int>> _get_graph(
 }
 
 template <typename nnz_t>
-inline void _refine(const raft::handle_t& handle,
-                    float* X,
-                    int n,
-                    int d,
-                    raft::sparse::COO<float>* graph,
-                    UMAPParams* params,
-                    float* embeddings)
-{
-  CUML_LOG_DEBUG("Calling UMAP::refine() with precomputed KNN");
-  manifold_dense_inputs_t<float> inputs(X, nullptr, n, d);
-  UMAPAlgo::_refine<knn_indices_dense_t, float, manifold_dense_inputs_t<float>, nnz_t, TPB_X>(
-    handle, inputs, params, graph, embeddings);
-}
-
-template <typename nnz_t>
-inline void _init_and_refine(const raft::handle_t& handle,
-                             float* X,
-                             int n,
-                             int d,
-                             raft::sparse::COO<float>* graph,
-                             UMAPParams* params,
-                             float* embeddings)
-{
-  CUML_LOG_DEBUG("Calling UMAP::init_and_refine() with precomputed KNN");
-  manifold_dense_inputs_t<float> inputs(X, nullptr, n, d);
-  UMAPAlgo::
-    _init_and_refine<knn_indices_dense_t, float, manifold_dense_inputs_t<float>, nnz_t, TPB_X>(
-      handle, inputs, params, graph, embeddings);
-}
-
-template <typename nnz_t>
 inline void _fit(const raft::handle_t& handle,
                  float* X,
                  float* y,

@@ -10,6 +10,7 @@
 #include <cuml/metrics/metrics.hpp>
 #include <cuml/neighbors/knn.hpp>
 
+#include <raft/core/error.hpp>
 #include <raft/core/handle.hpp>
 #include <raft/core/host_coo_matrix.hpp>
 #include <raft/linalg/reduce_rows_by_key.cuh>
@@ -17,6 +18,7 @@
 #include <raft/util/cudart_utils.hpp>
 
 #include <rmm/device_buffer.hpp>
+#include <rmm/device_uvector.hpp>
 
 #include <cuvs/distance/distance.hpp>
 #include <datasets/digits.h>
@@ -29,6 +31,7 @@
 #include <iostream>
 #include <memory>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace ML;
@@ -352,6 +355,73 @@ typedef UMAPParametrizableTest UMAPParametrizableTest;
 TEST_F(UMAPParametrizableTest, Result) {}
 
 namespace {
+
+TEST(UMAPRefineTest, RejectsMismatchedGraphDimensions)
+{
+  raft::handle_t handle;
+  auto stream     = handle.get_stream();
+  constexpr int n = 4;
+  UMAPParams params;
+  params.init = 0;
+  rmm::device_uvector<float> embedding(n * params.n_components, stream);
+  auto check_shape = [&](int rows, int cols) {
+    SCOPED_TRACE(::testing::Message() << rows << " x " << cols);
+    auto graph = std::make_unique<raft::sparse::COO<float>>(stream.get(), 1, rows, cols);
+    constexpr float weight = 1.0f;
+    raft::update_device(graph->vals(), &weight, 1, stream);
+    EXPECT_THROW(UMAP::init_and_refine(handle, n, 2, std::move(graph), &params, embedding.data()),
+                 raft::logic_error);
+  };
+  check_shape(n + 1, n);
+  check_shape(n, n + 1);
+  check_shape(n + 1, n + 1);
+}
+
+TEST(UMAPRefineTest, PreservesBorrowedGraphAcrossRefinements)
+{
+  raft::handle_t handle;
+  auto stream     = handle.get_stream();
+  constexpr int n = 4;
+  const std::vector<int> rows{0, 0, 0, 1, 1, 2, 2, 2, 3, 3};
+  const std::vector<int> cols{1, 2, 3, 0, 2, 0, 1, 3, 0, 2};
+  const std::vector<float> weights{1, 0.05f, 0.5f, 1, 0.5f, 0.05f, 0.5f, 1, 0.5f, 1};
+  const auto nnz = weights.size();
+  raft::sparse::COO<float> graph(stream.get(), nnz, n, n, false);
+  raft::update_device(graph.rows(), rows.data(), nnz, stream);
+  raft::update_device(graph.cols(), cols.data(), nnz, stream);
+  raft::update_device(graph.vals(), weights.data(), nnz, stream);
+
+  UMAPParams params;
+  params.init          = 0;
+  params.random_state  = 42;
+  params.deterministic = true;
+  params.a             = 1.58f;
+  params.b             = 0.895f;
+  rmm::device_uvector<float> embedding(n * params.n_components, stream);
+  for (bool serial : {false, true}) {
+    params.force_serial_epochs = serial;
+    // The 0.05 edges are pruned at 10 epochs but needed again at 30.
+    for (int epochs : {10, 30}) {
+      SCOPED_TRACE(::testing::Message() << "serial=" << serial << ", epochs=" << epochs);
+      params.n_epochs = epochs;
+      if (epochs == 10) {
+        UMAP::init_and_refine(handle, nullptr, n, 2, &graph, &params, embedding.data());
+      } else {
+        UMAP::refine(handle, nullptr, n, 2, &graph, &params, embedding.data());
+      }
+      ASSERT_EQ(graph.nnz, nnz);
+      std::vector<int> actual_rows(nnz), actual_cols(nnz);
+      std::vector<float> actual_weights(nnz);
+      raft::update_host(actual_rows.data(), graph.rows(), nnz, stream);
+      raft::update_host(actual_cols.data(), graph.cols(), nnz, stream);
+      raft::update_host(actual_weights.data(), graph.vals(), nnz, stream);
+      handle.sync_stream(stream);
+      ASSERT_EQ(actual_rows, rows);
+      ASSERT_EQ(actual_cols, cols);
+      ASSERT_EQ(actual_weights, weights);
+    }
+  }
+}
 
 struct SmoothKnnResult {
   std::vector<float> sigmas;

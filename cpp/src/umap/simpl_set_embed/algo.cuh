@@ -132,15 +132,17 @@ T create_gradient_rounding_factor(
   const int* head, nnz_t nnz, int n_samples, T alpha, cuda::stream_ref stream)
 {
   rmm::device_uvector<T> buffer(n_samples, stream);
-  // calculate the maximum number of edges connected to 1 vertex.
-  thrust::reduce_by_key(rmm::exec_policy(stream),
-                        head,
-                        head + nnz,
-                        thrust::make_constant_iterator(1u),
-                        thrust::make_discard_iterator(),
-                        buffer.data());
+  // Find the maximum degree over the populated rows only. Rows without
+  // retained edges have no entry in the reduction output.
+  auto end         = thrust::reduce_by_key(rmm::exec_policy(stream),
+                                   head,
+                                   head + nnz,
+                                   thrust::make_constant_iterator(1u),
+                                   thrust::make_discard_iterator(),
+                                   buffer.data());
   auto ptr         = thrust::device_pointer_cast(buffer.data());
-  uint32_t n_edges = *(thrust::max_element(rmm::exec_policy(stream), ptr, ptr + buffer.size()));
+  auto last        = thrust::device_pointer_cast(end.second);
+  uint32_t n_edges = *(thrust::max_element(rmm::exec_policy(stream), ptr, last));
   T max_abs        = T(n_edges) * T(4.0) * std::abs(alpha);
   return create_rounding_factor(max_abs, n_edges);
 }
@@ -204,11 +206,12 @@ void optimize_layout(T* head_embedding,
                      int* head,
                      int* tail,
                      nnz_t nnz,
-                     T* epochs_per_sample,
+                     T* weights,
                      float gamma,
                      UMAPParams* params,
                      int n_epochs,
-                     cudaStream_t stream)
+                     cudaStream_t stream,
+                     bool reuse_weights)
 {
   // Are we doing a fit or a transform?
   bool move_other = head_embedding == tail_embedding;
@@ -248,8 +251,7 @@ void optimize_layout(T* head_embedding,
       CUML_LOG_INFO(
         "optimize_layout: input COO rows are not sorted; sorting "
         "(required by the force_serial_epochs path for CSR conversion).");
-      raft::sparse::op::coo_sort<T, int, nnz_t>(
-        head_n, tail_n, nnz, head, tail, epochs_per_sample, stream);
+      raft::sparse::op::coo_sort<T, int, nnz_t>(head_n, tail_n, nnz, head, tail, weights, stream);
     }
     row_ptr.resize(static_cast<nnz_t>(head_n) + 1, stream_view);
     raft::sparse::convert::sorted_coo_to_csr(head, nnz, row_ptr.data(), head_n, stream);
@@ -257,6 +259,10 @@ void optimize_layout(T* head_embedding,
       row_ptr.data() + head_n, &nnz, sizeof(nnz_t), cudaMemcpyHostToDevice, stream));
   }
 
+  // Only allocate private coordinates for a borrowed graph if it is shuffled.
+  rmm::device_uvector<int> shuffled_head(0, stream), shuffled_tail(0, stream);
+  rmm::device_uvector<T> schedule(reuse_weights ? 0 : nnz, stream);
+  T* epochs_per_sample = reuse_weights ? weights : schedule.data();
   if (!params->force_serial_epochs && (has_outlier || params->deterministic)) {
     // Shuffling is necessary when outliers may be present (i.e., dense points that undergo many
     // updates). It is critical to avoid having too many threads update the same embedding vector
@@ -266,13 +272,23 @@ void optimize_layout(T* head_embedding,
     // nnz edges at once.
     // also shuffle when want deterministic behavior to ensure that updates for the same vertex are
     // processed in different kernel launches.
-    auto first = thrust::make_zip_iterator(
-      cuda::std::make_tuple(thrust::device_pointer_cast(head),
-                            thrust::device_pointer_cast(tail),
-                            thrust::device_pointer_cast(epochs_per_sample)));
+    auto first =
+      thrust::make_zip_iterator(cuda::std::make_tuple(thrust::device_pointer_cast(head),
+                                                      thrust::device_pointer_cast(tail),
+                                                      thrust::device_pointer_cast(weights)));
 
     thrust::default_random_engine rng(params->random_state);
-    thrust::shuffle(first, first + nnz, rng);
+    if (reuse_weights) {
+      thrust::shuffle(thrust::cuda::par.on(stream), first, first + nnz, rng);
+    } else {
+      shuffled_head.resize(nnz, stream);
+      shuffled_tail.resize(nnz, stream);
+      head        = shuffled_head.data();
+      tail        = shuffled_tail.data();
+      auto output = thrust::make_zip_iterator(head, tail, epochs_per_sample);
+      thrust::shuffle_copy(rmm::exec_policy(stream_view), first, first + nnz, output, rng);
+      weights = epochs_per_sample;
+    }
     if (min_n <= 100000) {
       // related issue: https://github.com/NVIDIA/cuml/issues/7431
       // Heuristic value for forcing serial behavior to handle outliers in smaller datasets.
@@ -300,6 +316,9 @@ void optimize_layout(T* head_embedding,
         std::max(num_chunks, ML::narrow_cast<int>(raft::ceildiv(nnz, static_cast<nnz_t>(10000))));
     }
   }
+
+  // After shuffling, the private weights can become the sampling schedule.
+  make_epochs_per_sample(weights, nnz, n_epochs, epochs_per_sample, stream);
 
   rmm::device_uvector<T> epoch_of_next_negative_sample(nnz, stream);
   T nsr_inv = T(1.0) / params->negative_sample_rate;
@@ -424,23 +443,9 @@ void launcher(int m,
               UMAPParams* params,
               T* embedding,
               int n_epochs,
-              cudaStream_t stream)
+              cudaStream_t stream,
+              bool reuse_weights)
 {
-  nnz_t nnz = in->nnz;
-
-  rmm::device_uvector<T> epochs_per_sample(nnz, stream);
-  RAFT_CUDA_TRY(cudaMemsetAsync(epochs_per_sample.data(), 0, nnz * sizeof(T), stream));
-
-  make_epochs_per_sample(in->vals(), nnz, n_epochs, epochs_per_sample.data(), stream);
-
-  /*
-  if (ML::default_logger().should_log(rapids_logger::level_enum::debug)) {
-    std::stringstream ss;
-    ss << raft::arr2Str(epochs_per_sample.data(), nnz, "epochs_per_sample", stream);
-    CUML_LOG_TRACE(ss.str().c_str());
-  }
-  */
-
   optimize_layout<T, nnz_t, TPB_X>(embedding,
                                    m,
                                    embedding,
@@ -448,11 +453,12 @@ void launcher(int m,
                                    in->rows(),
                                    in->cols(),
                                    in->nnz,
-                                   epochs_per_sample.data(),
+                                   in->vals(),
                                    params->repulsion_strength,
                                    params,
                                    n_epochs,
-                                   stream);
+                                   stream,
+                                   reuse_weights);
 
   RAFT_CUDA_TRY(cudaPeekAtLastError());
 }
