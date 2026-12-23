@@ -90,10 +90,13 @@ class KNNRegressionTest : public ::testing::TestWithParam<KNNRegressionInputs> {
       train_samples.data(), params.rows, params.cols);
 
     auto idx = cuvs::neighbors::brute_force::build(
-      handle, train_view, cuvs::distance::DistanceType::L2Unexpanded);
+      handle,
+      cuvs::neighbors::brute_force::index_params{cuvs::distance::DistanceType::L2Unexpanded, 0.0f},
+      train_view);
 
     cuvs::neighbors::brute_force::search(
       handle,
+      cuvs::neighbors::brute_force::search_params{},
       idx,
       train_view,
       raft::make_device_matrix_view<int64_t, int64_t>(knn_indices.data(), params.rows, params.k),
