@@ -121,10 +121,14 @@ class UMAPParametrizableTest : public ::testing::Test {
       knn_dists     = knn_dists_b->data();
 
       auto X_view = raft::make_device_matrix_view<const float, int64_t>(X, n_samples, n_features);
-      auto idx    = cuvs::neighbors::brute_force::build(
-        handle, X_view, cuvs::distance::DistanceType::L2Unexpanded);
+      auto idx =
+        cuvs::neighbors::brute_force::build(handle,
+                                            cuvs::neighbors::brute_force::index_params{
+                                              cuvs::distance::DistanceType::L2Unexpanded, 0.0f},
+                                            X_view);
 
       cuvs::neighbors::brute_force::search(handle,
+                                           cuvs::neighbors::brute_force::search_params{},
                                            idx,
                                            X_view,
                                            raft::make_device_matrix_view<int64_t, int64_t>(

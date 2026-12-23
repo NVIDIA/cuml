@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -62,11 +62,15 @@ void get_distances(const raft::handle_t& handle,
   auto k = k_graph.n_neighbors;
   auto X_view =
     raft::make_device_matrix_view<const float, int64_t, raft::col_major>(input.X, input.n, input.d);
-  auto idx = cuvs::neighbors::brute_force::build(
-    handle, X_view, static_cast<cuvs::distance::DistanceType>(metric), p);
+  auto idx =
+    cuvs::neighbors::brute_force::build(handle,
+                                        cuvs::neighbors::brute_force::index_params{
+                                          static_cast<cuvs::distance::DistanceType>(metric), p},
+                                        X_view);
 
   cuvs::neighbors::brute_force::search(
     handle,
+    cuvs::neighbors::brute_force::search_params{},
     idx,
     X_view,
     raft::make_device_matrix_view<int64_t, int64_t>(k_graph.knn_indices, input.n, k),
