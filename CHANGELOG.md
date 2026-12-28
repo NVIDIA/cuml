@@ -758,7 +758,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Add `cuml.metrics.median_absolute_error` ([#7229](https://github.com/NVIDIA/cuml/pull/7229)) [@jcrist](https://github.com/jcrist)
 - Configure repo for automatic release notes generation ([#7226](https://github.com/NVIDIA/cuml/pull/7226)) [@AyodeAwe](https://github.com/AyodeAwe)
 - Accelerate `KernelDensity.score_samples` ([#7219](https://github.com/NVIDIA/cuml/pull/7219)) [@jcrist](https://github.com/jcrist)
-- Update FIL doc to remove deprecated parameter ([#7215](https://github.com/NVIDIA/cuml/pull/7215)) [@hcho3](https://github.com/hcho3)
+- Update FIL doc to remove deprecated parameter ([#7215](https://github.com/NVIDIA/cuml/pull/7215)) [@chyunsu3](https://github.com/chyunsu3)
 - use new cumlprims_mg repo ([#7213](https://github.com/NVIDIA/cuml/pull/7213)) [@jameslamb](https://github.com/jameslamb)
 - update nvidia-ml-py (&gt;=12), use cuda-toolkit wheels ([#7212](https://github.com/NVIDIA/cuml/pull/7212)) [@jameslamb](https://github.com/jameslamb)
 - Expose some private attrs in `cuml.accel` ([#7197](https://github.com/NVIDIA/cuml/pull/7197)) [@jcrist](https://github.com/jcrist)
@@ -817,7 +817,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Allow latest OS in devcontainers ([#7036](https://github.com/NVIDIA/cuml/pull/7036)) [@bdice](https://github.com/bdice)
 - Update build infra to support new branching strategy ([#7027](https://github.com/NVIDIA/cuml/pull/7027)) [@robertmaynard](https://github.com/robertmaynard)
 - Adding appropriate casting for a more generic `IdxT` usage in HDBSCAN ([#7023](https://github.com/NVIDIA/cuml/pull/7023)) [@jinsolp](https://github.com/jinsolp)
-- Build libcuml wheel with static libcuvs ([#6959](https://github.com/NVIDIA/cuml/pull/6959)) [@hcho3](https://github.com/hcho3)
+- Build libcuml wheel with static libcuvs ([#6959](https://github.com/NVIDIA/cuml/pull/6959)) [@chyunsu3](https://github.com/chyunsu3)
 - Use GCC 14 in conda builds. ([#6918](https://github.com/NVIDIA/cuml/pull/6918)) [@vyasr](https://github.com/vyasr)
 - Add capability to use different allocators in cuML Python benchmarks ([#6903](https://github.com/NVIDIA/cuml/pull/6903)) [@dantegd](https://github.com/dantegd)
 - Reorganize tests and modify pytest invocation to support pytest 8 ([#6876](https://github.com/NVIDIA/cuml/pull/6876)) [@vyasr](https://github.com/vyasr)
@@ -831,14 +831,14 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Reflect output type in `hdbscan` prediction functions ([#6939](https://github.com/NVIDIA/cuml/pull/6939)) [@jcrist](https://github.com/jcrist)
 - Deprecate `connectivity` parameter to `HDBSCAN` ([#6936](https://github.com/NVIDIA/cuml/pull/6936)) [@jcrist](https://github.com/jcrist)
 - Deprecate `penalty=&#39;none&#39;` in `MBSGDClassifier`/`MBSGDRegressor`/`SGD` ([#6926](https://github.com/NVIDIA/cuml/pull/6926)) [@jcrist](https://github.com/jcrist)
-- Remove `experimental.fil` Python module ([#6899](https://github.com/NVIDIA/cuml/pull/6899)) [@hcho3](https://github.com/hcho3)
+- Remove `experimental.fil` Python module ([#6899](https://github.com/NVIDIA/cuml/pull/6899)) [@chyunsu3](https://github.com/chyunsu3)
 - Change `KMeans` `random_state` default to `None` ([#6884](https://github.com/NVIDIA/cuml/pull/6884)) [@jcrist](https://github.com/jcrist)
-- Remove cuvs symbols in libcuml headers ([#6883](https://github.com/NVIDIA/cuml/pull/6883)) [@hcho3](https://github.com/hcho3)
-- Migrate C++ files from `src/experimental/fil` to `src/fil` ([#6882](https://github.com/NVIDIA/cuml/pull/6882)) [@hcho3](https://github.com/hcho3)
+- Remove cuvs symbols in libcuml headers ([#6883](https://github.com/NVIDIA/cuml/pull/6883)) [@chyunsu3](https://github.com/chyunsu3)
+- Migrate C++ files from `src/experimental/fil` to `src/fil` ([#6882](https://github.com/NVIDIA/cuml/pull/6882)) [@chyunsu3](https://github.com/chyunsu3)
 - Add test for signatures of common methods ([#6878](https://github.com/NVIDIA/cuml/pull/6878)) [@jcrist](https://github.com/jcrist)
 - Port `cuml.neighbors` to `InteropMixin`/`ProxyBase` ([#6851](https://github.com/NVIDIA/cuml/pull/6851)) [@jcrist](https://github.com/jcrist)
 - Remove CUDA 11 from dependencies.yaml ([#6847](https://github.com/NVIDIA/cuml/pull/6847)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
-- Remove legacy FIL from libcuml ([#6844](https://github.com/NVIDIA/cuml/pull/6844)) [@hcho3](https://github.com/hcho3)
+- Remove legacy FIL from libcuml ([#6844](https://github.com/NVIDIA/cuml/pull/6844)) [@chyunsu3](https://github.com/chyunsu3)
 - stop uploading packages to downloads.rapids.ai ([#6803](https://github.com/NVIDIA/cuml/pull/6803)) [@jameslamb](https://github.com/jameslamb)
 
 #### 🐛 Bug Fixes
@@ -850,7 +850,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Fix test_typeerror_input test with xfail for known sklearn LARS broadcasting bug ([#6978](https://github.com/NVIDIA/cuml/pull/6978)) [@csadorf](https://github.com/csadorf)
 - Add upper constraint for cupy 13.5 due to memory access issues ([#6961](https://github.com/NVIDIA/cuml/pull/6961)) [@csadorf](https://github.com/csadorf)
 - Decrease nightly check window to 7 days ([#6934](https://github.com/NVIDIA/cuml/pull/6934)) [@csadorf](https://github.com/csadorf)
-- Support empty categorical nodes in FIL ([#6924](https://github.com/NVIDIA/cuml/pull/6924)) [@hcho3](https://github.com/hcho3)
+- Support empty categorical nodes in FIL ([#6924](https://github.com/NVIDIA/cuml/pull/6924)) [@chyunsu3](https://github.com/chyunsu3)
 - Rewrite `HDBSCAN` python wrapper ([#6913](https://github.com/NVIDIA/cuml/pull/6913)) [@jcrist](https://github.com/jcrist)
 - Mark test_warm_start_oob[RandomForestClassifier] as flaky ([#6906](https://github.com/NVIDIA/cuml/pull/6906)) [@csadorf](https://github.com/csadorf)
 - Unxfail tests affected by numba compilation error on Python 3.13.4 ([#6905](https://github.com/NVIDIA/cuml/pull/6905)) [@csadorf](https://github.com/csadorf)
@@ -882,7 +882,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 - Add profilers to `cuml.accel` ([#7021](https://github.com/NVIDIA/cuml/pull/7021)) [@jcrist](https://github.com/jcrist)
 - use versioned CI image tags ([#7016](https://github.com/NVIDIA/cuml/pull/7016)) [@jameslamb](https://github.com/jameslamb)
-- Support inferencing with wide data in FIL ([#7014](https://github.com/NVIDIA/cuml/pull/7014)) [@hcho3](https://github.com/hcho3)
+- Support inferencing with wide data in FIL ([#7014](https://github.com/NVIDIA/cuml/pull/7014)) [@chyunsu3](https://github.com/chyunsu3)
 - Remove sphinx upper bound ([#7009](https://github.com/NVIDIA/cuml/pull/7009)) [@bdice](https://github.com/bdice)
 - Compatibility for dask ucx protocol changes ([#7008](https://github.com/NVIDIA/cuml/pull/7008)) [@TomAugspurger](https://github.com/TomAugspurger)
 - Add &quot;devcontainers&quot; dependency file key that excludes xgboost ([#7006](https://github.com/NVIDIA/cuml/pull/7006)) [@bdice](https://github.com/bdice)
@@ -897,7 +897,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Expand `sklearn.ensemble` limitations ([#6990](https://github.com/NVIDIA/cuml/pull/6990)) [@jcrist](https://github.com/jcrist)
 - Run `umap-learn` test suite in CI ([#6989](https://github.com/NVIDIA/cuml/pull/6989)) [@jcrist](https://github.com/jcrist)
 - Add a CI run with &quot;intermediate&quot; versions of dependencies ([#6988](https://github.com/NVIDIA/cuml/pull/6988)) [@betatim](https://github.com/betatim)
-- Correctly handle non-default GPU context in FIL ([#6987](https://github.com/NVIDIA/cuml/pull/6987)) [@hcho3](https://github.com/hcho3)
+- Correctly handle non-default GPU context in FIL ([#6987](https://github.com/NVIDIA/cuml/pull/6987)) [@chyunsu3](https://github.com/chyunsu3)
 - Move `cuml.accel` upstream tests to the `cuml_accel_tests` directory ([#6986](https://github.com/NVIDIA/cuml/pull/6986)) [@jcrist](https://github.com/jcrist)
 - Compute `components_` in `DBSCAN` ([#6976](https://github.com/NVIDIA/cuml/pull/6976)) [@jcrist](https://github.com/jcrist)
 - Add the cython-lint commit to `.git-blame-ignore-revs` ([#6972](https://github.com/NVIDIA/cuml/pull/6972)) [@jcrist](https://github.com/jcrist)
@@ -918,8 +918,8 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Fixup KernelRidge hypothesis test ([#6931](https://github.com/NVIDIA/cuml/pull/6931)) [@jcrist](https://github.com/jcrist)
 - A few fixes for CI ([#6928](https://github.com/NVIDIA/cuml/pull/6928)) [@jcrist](https://github.com/jcrist)
 - Deprecate `penalty=&#39;none&#39;` in `MBSGDClassifier`/`MBSGDRegressor`/`SGD` ([#6926](https://github.com/NVIDIA/cuml/pull/6926)) [@jcrist](https://github.com/jcrist)
-- Run FIL demo notebook in CI ([#6923](https://github.com/NVIDIA/cuml/pull/6923)) [@hcho3](https://github.com/hcho3)
-- Restore old behavior for `threshold` in FIL ([#6922](https://github.com/NVIDIA/cuml/pull/6922)) [@hcho3](https://github.com/hcho3)
+- Run FIL demo notebook in CI ([#6923](https://github.com/NVIDIA/cuml/pull/6923)) [@chyunsu3](https://github.com/chyunsu3)
+- Restore old behavior for `threshold` in FIL ([#6922](https://github.com/NVIDIA/cuml/pull/6922)) [@chyunsu3](https://github.com/chyunsu3)
 - De-Cython several modules ([#6920](https://github.com/NVIDIA/cuml/pull/6920)) [@jcrist](https://github.com/jcrist)
 - Remove `UniversalBase` ([#6919](https://github.com/NVIDIA/cuml/pull/6919)) [@jcrist](https://github.com/jcrist)
 - Add `KernelRidge` to `cuml.accel` ([#6917](https://github.com/NVIDIA/cuml/pull/6917)) [@jcrist](https://github.com/jcrist)
@@ -929,15 +929,15 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Handling all identical vectors in UMAP `smooth_knn_dist_kernel` ([#6904](https://github.com/NVIDIA/cuml/pull/6904)) [@jinsolp](https://github.com/jinsolp)
 - refactor(shellcheck): fix all shellcheck warnings/errors ([#6901](https://github.com/NVIDIA/cuml/pull/6901)) [@gforsyth](https://github.com/gforsyth)
 - Instantiate only specific RAFT linewise kernels ([#6900](https://github.com/NVIDIA/cuml/pull/6900)) [@aamijar](https://github.com/aamijar)
-- Remove `experimental.fil` Python module ([#6899](https://github.com/NVIDIA/cuml/pull/6899)) [@hcho3](https://github.com/hcho3)
+- Remove `experimental.fil` Python module ([#6899](https://github.com/NVIDIA/cuml/pull/6899)) [@chyunsu3](https://github.com/chyunsu3)
 - Remove `GlobalSettings.device_type` ([#6895](https://github.com/NVIDIA/cuml/pull/6895)) [@jcrist](https://github.com/jcrist)
 - Add xfail list auto-formatter ([#6892](https://github.com/NVIDIA/cuml/pull/6892)) [@csadorf](https://github.com/csadorf)
 - Remove deprecated device selection functions ([#6888](https://github.com/NVIDIA/cuml/pull/6888)) [@jcrist](https://github.com/jcrist)
 - Remove deprecations for 25.08 ([#6887](https://github.com/NVIDIA/cuml/pull/6887)) [@jcrist](https://github.com/jcrist)
 - Removing tests, codepaths and other bits related to CUDA 11 ([#6885](https://github.com/NVIDIA/cuml/pull/6885)) [@dantegd](https://github.com/dantegd)
 - Change `KMeans` `random_state` default to `None` ([#6884](https://github.com/NVIDIA/cuml/pull/6884)) [@jcrist](https://github.com/jcrist)
-- Remove cuvs symbols in libcuml headers ([#6883](https://github.com/NVIDIA/cuml/pull/6883)) [@hcho3](https://github.com/hcho3)
-- Migrate C++ files from `src/experimental/fil` to `src/fil` ([#6882](https://github.com/NVIDIA/cuml/pull/6882)) [@hcho3](https://github.com/hcho3)
+- Remove cuvs symbols in libcuml headers ([#6883](https://github.com/NVIDIA/cuml/pull/6883)) [@chyunsu3](https://github.com/chyunsu3)
+- Migrate C++ files from `src/experimental/fil` to `src/fil` ([#6882](https://github.com/NVIDIA/cuml/pull/6882)) [@chyunsu3](https://github.com/chyunsu3)
 - Remove invalid xfail entry and mark correct test as flaky ([#6877](https://github.com/NVIDIA/cuml/pull/6877)) [@csadorf](https://github.com/csadorf)
 - A few `max_features` fixups for `cuml.ensemble` ([#6873](https://github.com/NVIDIA/cuml/pull/6873)) [@jcrist](https://github.com/jcrist)
 - Loosen constrain on numpy upper version ([#6871](https://github.com/NVIDIA/cuml/pull/6871)) [@csadorf](https://github.com/csadorf)
@@ -951,7 +951,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Port `cuml.neighbors` to `InteropMixin`/`ProxyBase` ([#6851](https://github.com/NVIDIA/cuml/pull/6851)) [@jcrist](https://github.com/jcrist)
 - Remove CUDA 11 from dependencies.yaml ([#6847](https://github.com/NVIDIA/cuml/pull/6847)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
 - Add support for scikit-learn version 1.4 ([#6845](https://github.com/NVIDIA/cuml/pull/6845)) [@betatim](https://github.com/betatim)
-- Remove legacy FIL from libcuml ([#6844](https://github.com/NVIDIA/cuml/pull/6844)) [@hcho3](https://github.com/hcho3)
+- Remove legacy FIL from libcuml ([#6844](https://github.com/NVIDIA/cuml/pull/6844)) [@chyunsu3](https://github.com/chyunsu3)
 - Port UMAP to InteropMixin/ProxyBase ([#6840](https://github.com/NVIDIA/cuml/pull/6840)) [@jcrist](https://github.com/jcrist)
 - Move FIL to subclass from Base ([#6835](https://github.com/NVIDIA/cuml/pull/6835)) [@jcrist](https://github.com/jcrist)
 - Mark `test_equivalence_components_pca_spca` as flaky ([#6834](https://github.com/NVIDIA/cuml/pull/6834)) [@jcrist](https://github.com/jcrist)
@@ -970,7 +970,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 🚨 Breaking Changes
 
 - Deprecate device selection ([#6784](https://github.com/NVIDIA/cuml/pull/6784)) [@jcrist](https://github.com/jcrist)
-- Remove use of legacy FIL from Python cuML ([#6728](https://github.com/NVIDIA/cuml/pull/6728)) [@hcho3](https://github.com/hcho3)
+- Remove use of legacy FIL from Python cuML ([#6728](https://github.com/NVIDIA/cuml/pull/6728)) [@chyunsu3](https://github.com/chyunsu3)
 - Use RBC from cuVS ([#6644](https://github.com/NVIDIA/cuml/pull/6644)) [@divyegala](https://github.com/divyegala)
 - Map Barnes-Hut to FFT for T-SNE in cuml.accel. ([#6619](https://github.com/NVIDIA/cuml/pull/6619)) [@csadorf](https://github.com/csadorf)
 - New Estimator Proxy architecture ([#6613](https://github.com/NVIDIA/cuml/pull/6613)) [@jcrist](https://github.com/jcrist)
@@ -991,7 +991,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - CUDA 12.9 Correctly bound updated compression flags ([#6713](https://github.com/NVIDIA/cuml/pull/6713)) [@robertmaynard](https://github.com/robertmaynard)
 - Fix type and support for `PCA.noise_variance_` ([#6693](https://github.com/NVIDIA/cuml/pull/6693)) [@jcrist](https://github.com/jcrist)
 - Update dask RF regressor partial_inference ([#6691](https://github.com/NVIDIA/cuml/pull/6691)) [@TomAugspurger](https://github.com/TomAugspurger)
-- Properly handle degenerate trees in FIL ([#6673](https://github.com/NVIDIA/cuml/pull/6673)) [@hcho3](https://github.com/hcho3)
+- Properly handle degenerate trees in FIL ([#6673](https://github.com/NVIDIA/cuml/pull/6673)) [@chyunsu3](https://github.com/chyunsu3)
 - Fix strict marker in scikit-learn test xfail list. ([#6661](https://github.com/NVIDIA/cuml/pull/6661)) [@csadorf](https://github.com/csadorf)
 - DOC Repair docstring formatting ([#6659](https://github.com/NVIDIA/cuml/pull/6659)) [@betatim](https://github.com/betatim)
 - Fix the field ids in the pr/issue status automation ([#6656](https://github.com/NVIDIA/cuml/pull/6656)) [@csadorf](https://github.com/csadorf)
@@ -1035,7 +1035,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🛠️ Improvements
 
-- Migrate cuml.experimental.fil -&gt; cuml.fil ([#6799](https://github.com/NVIDIA/cuml/pull/6799)) [@hcho3](https://github.com/hcho3)
+- Migrate cuml.experimental.fil -&gt; cuml.fil ([#6799](https://github.com/NVIDIA/cuml/pull/6799)) [@chyunsu3](https://github.com/chyunsu3)
 - Mark `test_uniform_grid` as flaky in sklearn tests ([#6791](https://github.com/NVIDIA/cuml/pull/6791)) [@jcrist](https://github.com/jcrist)
 - Deprecate a few missed cuml-only non-keyword-only kwargs ([#6789](https://github.com/NVIDIA/cuml/pull/6789)) [@jcrist](https://github.com/jcrist)
 - Delay importing of dask ([#6788](https://github.com/NVIDIA/cuml/pull/6788)) [@jcrist](https://github.com/jcrist)
@@ -1055,7 +1055,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Deprecate non-keyword-only cuml-only kwargs ([#6738](https://github.com/NVIDIA/cuml/pull/6738)) [@jcrist](https://github.com/jcrist)
 - Fix DistributedDataHandler.calculate_parts_to_sizes ([#6737](https://github.com/NVIDIA/cuml/pull/6737)) [@TomAugspurger](https://github.com/TomAugspurger)
 - Finish CUDA 12.9 migration and use branch-25.06 workflows ([#6733](https://github.com/NVIDIA/cuml/pull/6733)) [@bdice](https://github.com/bdice)
-- Remove use of legacy FIL from Python cuML ([#6728](https://github.com/NVIDIA/cuml/pull/6728)) [@hcho3](https://github.com/hcho3)
+- Remove use of legacy FIL from Python cuML ([#6728](https://github.com/NVIDIA/cuml/pull/6728)) [@chyunsu3](https://github.com/chyunsu3)
 - Update Dask RandomForest classifier ([#6726](https://github.com/NVIDIA/cuml/pull/6726)) [@TomAugspurger](https://github.com/TomAugspurger)
 - Update to clang 20 ([#6724](https://github.com/NVIDIA/cuml/pull/6724)) [@bdice](https://github.com/bdice)
 - Use matplotlib-base in docs/notebooks environments. ([#6723](https://github.com/NVIDIA/cuml/pull/6723)) [@bdice](https://github.com/bdice)
@@ -1095,7 +1095,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Documentation and Testing Infrastructure Updates ([#6580](https://github.com/NVIDIA/cuml/pull/6580)) [@csadorf](https://github.com/csadorf)
 - Move Random Forest n_streams UserWarning out of execution ([#6574](https://github.com/NVIDIA/cuml/pull/6574)) [@ncclementi](https://github.com/ncclementi)
 - Remove conditional compilation blocks leftover from `cuml-cpu` ([#6572](https://github.com/NVIDIA/cuml/pull/6572)) [@jcrist](https://github.com/jcrist)
-- Download build artifacts from Github for CI ([#6566](https://github.com/NVIDIA/cuml/pull/6566)) [@VenkateshJaya](https://github.com/VenkateshJaya)
+- Download build artifacts from Github for CI ([#6566](https://github.com/NVIDIA/cuml/pull/6566)) @VenkateshJaya
 - Don&#39;t exclude sklearn tests from acceleration ([#6565](https://github.com/NVIDIA/cuml/pull/6565)) [@jcrist](https://github.com/jcrist)
 - Add .git-blame-ignore-revs ([#6564](https://github.com/NVIDIA/cuml/pull/6564)) [@csadorf](https://github.com/csadorf)
 - Add `cuml.accel.is_proxy` ([#6559](https://github.com/NVIDIA/cuml/pull/6559)) [@jcrist](https://github.com/jcrist)
@@ -1117,7 +1117,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - SLHC to Migrate to cuVS Agglomerative from RAFT ([#6507](https://github.com/NVIDIA/cuml/pull/6507)) [@tarang-jain](https://github.com/tarang-jain)
 - Solve forward merger conflicts of 6435 ([#6501](https://github.com/NVIDIA/cuml/pull/6501)) [@csadorf](https://github.com/csadorf)
 - Add minimal import check to CI ([#6484](https://github.com/NVIDIA/cuml/pull/6484)) [@jcrist](https://github.com/jcrist)
-- Moving wheel builds to specified location and uploading build artifacts to Github ([#6472](https://github.com/NVIDIA/cuml/pull/6472)) [@VenkateshJaya](https://github.com/VenkateshJaya)
+- Moving wheel builds to specified location and uploading build artifacts to Github ([#6472](https://github.com/NVIDIA/cuml/pull/6472)) @VenkateshJaya
 
 ### cuml 25.04.00 (9 Apr 2025)
 
@@ -1304,7 +1304,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Skip dispatching to GPU for unimplemented metrics in UMAP ([#6224](https://github.com/NVIDIA/cuml/pull/6224)) [@betatim](https://github.com/betatim)
 - Use GCC 13 in CUDA 12 conda builds. ([#6221](https://github.com/NVIDIA/cuml/pull/6221)) [@bdice](https://github.com/bdice)
 - declare cuda-python dependency for wheels, other small packaging changes ([#6217](https://github.com/NVIDIA/cuml/pull/6217)) [@jameslamb](https://github.com/jameslamb)
-- Bump Treelite to 4.4.1 ([#6212](https://github.com/NVIDIA/cuml/pull/6212)) [@hcho3](https://github.com/hcho3)
+- Bump Treelite to 4.4.1 ([#6212](https://github.com/NVIDIA/cuml/pull/6212)) [@chyunsu3](https://github.com/chyunsu3)
 - Support raft&#39;s logger targets ([#6208](https://github.com/NVIDIA/cuml/pull/6208)) [@vyasr](https://github.com/vyasr)
 - Use rapids-cmake for the logger ([#6205](https://github.com/NVIDIA/cuml/pull/6205)) [@vyasr](https://github.com/vyasr)
 - consolidate pytest config in pyproject.toml ([#6201](https://github.com/NVIDIA/cuml/pull/6201)) [@jameslamb](https://github.com/jameslamb)
@@ -1315,7 +1315,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Update for raft logger changes ([#6187](https://github.com/NVIDIA/cuml/pull/6187)) [@vyasr](https://github.com/vyasr)
 - update telemetry actions to fluent-bit friendly style ([#6186](https://github.com/NVIDIA/cuml/pull/6186)) [@msarahan](https://github.com/msarahan)
 - HDBSCAN and KMeans API improvements for improving CPU interoperability ([#6181](https://github.com/NVIDIA/cuml/pull/6181)) [@dantegd](https://github.com/dantegd)
-- CPU/GPU interop with RandomForest ([#6175](https://github.com/NVIDIA/cuml/pull/6175)) [@hcho3](https://github.com/hcho3)
+- CPU/GPU interop with RandomForest ([#6175](https://github.com/NVIDIA/cuml/pull/6175)) [@chyunsu3](https://github.com/chyunsu3)
 - Update version references in workflow ([#6172](https://github.com/NVIDIA/cuml/pull/6172)) [@AyodeAwe](https://github.com/AyodeAwe)
 - gate telemetry dispatch calls on TELEMETRY_ENABLED env var ([#6171](https://github.com/NVIDIA/cuml/pull/6171)) [@msarahan](https://github.com/msarahan)
 - Use rapids-logger to generate the cuml logger ([#6162](https://github.com/NVIDIA/cuml/pull/6162)) [@vyasr](https://github.com/vyasr)
@@ -1351,7 +1351,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🛠️ Improvements
 
-- Update FIL tests to use XGBoost UBJSON instead of binary ([#6153](https://github.com/NVIDIA/cuml/pull/6153)) [@hcho3](https://github.com/hcho3)
+- Update FIL tests to use XGBoost UBJSON instead of binary ([#6153](https://github.com/NVIDIA/cuml/pull/6153)) [@chyunsu3](https://github.com/chyunsu3)
 - Use sparse knn / distances from cuvs ([#6143](https://github.com/NVIDIA/cuml/pull/6143)) [@benfred](https://github.com/benfred)
 - Ensure MG to have the same number of allreduce calls in mean_stddev for sparse matrix to avoid hanging ([#6141](https://github.com/NVIDIA/cuml/pull/6141)) [@lijinf2](https://github.com/lijinf2)
 - Stop excluding cutlass from symbol exclusion check ([#6140](https://github.com/NVIDIA/cuml/pull/6140)) [@vyasr](https://github.com/vyasr)
@@ -1359,7 +1359,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - enforce wheel size limits, README formatting in CI ([#6136](https://github.com/NVIDIA/cuml/pull/6136)) [@jameslamb](https://github.com/jameslamb)
 - Experimental command line interface UX ([#6135](https://github.com/NVIDIA/cuml/pull/6135)) [@dantegd](https://github.com/dantegd)
 - add telemetry ([#6126](https://github.com/NVIDIA/cuml/pull/6126)) [@msarahan](https://github.com/msarahan)
-- Make cuVS optional if CUML_ALGORITHMS is set ([#6125](https://github.com/NVIDIA/cuml/pull/6125)) [@hcho3](https://github.com/hcho3)
+- Make cuVS optional if CUML_ALGORITHMS is set ([#6125](https://github.com/NVIDIA/cuml/pull/6125)) [@chyunsu3](https://github.com/chyunsu3)
 - devcontainer: replace `VAULT_HOST` with `AWS_ROLE_ARN` ([#6118](https://github.com/NVIDIA/cuml/pull/6118)) [@jjacobelli](https://github.com/jjacobelli)
 - print sccache stats in builds ([#6111](https://github.com/NVIDIA/cuml/pull/6111)) [@jameslamb](https://github.com/jameslamb)
 - fix version in Doxygen docs ([#6104](https://github.com/NVIDIA/cuml/pull/6104)) [@jameslamb](https://github.com/jameslamb)
@@ -1392,7 +1392,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 📖 Documentation
 
 - Update UMAP doc ([#6064](https://github.com/NVIDIA/cuml/pull/6064)) [@viclafargue](https://github.com/viclafargue)
-- Update README in experimental FIL ([#6052](https://github.com/NVIDIA/cuml/pull/6052)) [@hcho3](https://github.com/hcho3)
+- Update README in experimental FIL ([#6052](https://github.com/NVIDIA/cuml/pull/6052)) [@chyunsu3](https://github.com/chyunsu3)
 - add docs for simplicial_set ([#6042](https://github.com/NVIDIA/cuml/pull/6042)) [@Intron7](https://github.com/Intron7)
 
 #### 🚀 New Features
@@ -1409,7 +1409,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Update fmt (to 11.0.2) and spdlog (to 1.14.1), add those libraries to libcuml conda host dependencies ([#6071](https://github.com/NVIDIA/cuml/pull/6071)) [@jameslamb](https://github.com/jameslamb)
 - Update flake8 to 7.1.1. ([#6070](https://github.com/NVIDIA/cuml/pull/6070)) [@bdice](https://github.com/bdice)
 - Add support for Python 3.12, update to umap-learn==0.5.6 ([#6060](https://github.com/NVIDIA/cuml/pull/6060)) [@jameslamb](https://github.com/jameslamb)
-- Fix compiler warning about signed vs unsigned ints ([#6053](https://github.com/NVIDIA/cuml/pull/6053)) [@hcho3](https://github.com/hcho3)
+- Fix compiler warning about signed vs unsigned ints ([#6053](https://github.com/NVIDIA/cuml/pull/6053)) [@chyunsu3](https://github.com/chyunsu3)
 - Update rapidsai/pre-commit-hooks ([#6048](https://github.com/NVIDIA/cuml/pull/6048)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
 - Drop Python 3.9 support ([#6040](https://github.com/NVIDIA/cuml/pull/6040)) [@jameslamb](https://github.com/jameslamb)
 - Add use_cuda_wheels matrix entry ([#6038](https://github.com/NVIDIA/cuml/pull/6038)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
@@ -1430,7 +1430,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 - Fixes for encoders/transformers for cudf.pandas ([#5990](https://github.com/NVIDIA/cuml/pull/5990)) [@dantegd](https://github.com/dantegd)
 - BUG: remove sample parameter from pca call to mean ([#5980](https://github.com/NVIDIA/cuml/pull/5980)) [@mfoerste4](https://github.com/mfoerste4)
-- Fix segfault and other errors in ForestInference.load_from_sklearn ([#5973](https://github.com/NVIDIA/cuml/pull/5973)) [@hcho3](https://github.com/hcho3)
+- Fix segfault and other errors in ForestInference.load_from_sklearn ([#5973](https://github.com/NVIDIA/cuml/pull/5973)) [@chyunsu3](https://github.com/chyunsu3)
 - Rename `.devcontainer`s for CUDA 12.5 ([#5967](https://github.com/NVIDIA/cuml/pull/5967)) [@jakirkham](https://github.com/jakirkham)
 - [MNT] Small NumPy 2 related fixes ([#5954](https://github.com/NVIDIA/cuml/pull/5954)) [@seberg](https://github.com/seberg)
 - CI Fix: use ld_preload to avoid libgomp issue on ARM jobs ([#5949](https://github.com/NVIDIA/cuml/pull/5949)) [@dantegd](https://github.com/dantegd)
@@ -1450,10 +1450,10 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🛠️ Improvements
 
-- Add support for XGBoost UBJSON in FIL ([#6009](https://github.com/NVIDIA/cuml/pull/6009)) [@hcho3](https://github.com/hcho3)
+- Add support for XGBoost UBJSON in FIL ([#6009](https://github.com/NVIDIA/cuml/pull/6009)) [@chyunsu3](https://github.com/chyunsu3)
 - split up CUDA-suffixed dependencies in dependencies.yaml ([#5974](https://github.com/NVIDIA/cuml/pull/5974)) [@jameslamb](https://github.com/jameslamb)
 - Use workflow branch 24.08 again ([#5970](https://github.com/NVIDIA/cuml/pull/5970)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
-- Bump Treelite to 4.3.0 ([#5968](https://github.com/NVIDIA/cuml/pull/5968)) [@hcho3](https://github.com/hcho3)
+- Bump Treelite to 4.3.0 ([#5968](https://github.com/NVIDIA/cuml/pull/5968)) [@chyunsu3](https://github.com/chyunsu3)
 - reduce memory_footprint for sparse PCA transform ([#5964](https://github.com/NVIDIA/cuml/pull/5964)) [@Intron7](https://github.com/Intron7)
 - Build and test with CUDA 12.5.1 ([#5963](https://github.com/NVIDIA/cuml/pull/5963)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
 - Support int64 index type in MG sparse LogisticRegression ([#5962](https://github.com/NVIDIA/cuml/pull/5962)) [@lijinf2](https://github.com/lijinf2)
@@ -1466,7 +1466,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Adopt CI/packaging codeowners ([#5923](https://github.com/NVIDIA/cuml/pull/5923)) [@bdice](https://github.com/bdice)
 - Remove text builds of documentation ([#5921](https://github.com/NVIDIA/cuml/pull/5921)) [@vyasr](https://github.com/vyasr)
 - Fix conflict of forward-merge #5905 of branch-24.06 into branch-24.08 ([#5911](https://github.com/NVIDIA/cuml/pull/5911)) [@dantegd](https://github.com/dantegd)
-- Bump Treelite to 4.2.1 ([#5908](https://github.com/NVIDIA/cuml/pull/5908)) [@hcho3](https://github.com/hcho3)
+- Bump Treelite to 4.2.1 ([#5908](https://github.com/NVIDIA/cuml/pull/5908)) [@chyunsu3](https://github.com/chyunsu3)
 - remove unnecessary &#39;setuptools&#39; dependency ([#5901](https://github.com/NVIDIA/cuml/pull/5901)) [@jameslamb](https://github.com/jameslamb)
 - [FEA] PCA Initialization for TSNE ([#5897](https://github.com/NVIDIA/cuml/pull/5897)) [@aamijar](https://github.com/aamijar)
 - Use rapids-build-backend ([#5804](https://github.com/NVIDIA/cuml/pull/5804)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
@@ -1509,7 +1509,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Fix numpy 2.0 deprecations ([#5866](https://github.com/NVIDIA/cuml/pull/5866)) [@mroeschke](https://github.com/mroeschke)
 - Fix deprecated positional arg usage ([#5865](https://github.com/NVIDIA/cuml/pull/5865)) [@mroeschke](https://github.com/mroeschke)
 - Use int instead of float in random.randint ([#5864](https://github.com/NVIDIA/cuml/pull/5864)) [@mroeschke](https://github.com/mroeschke)
-- Migrate to `{{ stdlib(&quot;c&quot;) }}` ([#5863](https://github.com/NVIDIA/cuml/pull/5863)) [@hcho3](https://github.com/hcho3)
+- Migrate to `{{ stdlib(&quot;c&quot;) }}` ([#5863](https://github.com/NVIDIA/cuml/pull/5863)) [@chyunsu3](https://github.com/chyunsu3)
 - Avoid deprecated API in notebook ([#5862](https://github.com/NVIDIA/cuml/pull/5862)) [@rjzamora](https://github.com/rjzamora)
 - Add dedicated handling for cudf.pandas wrapped Numpy arrays ([#5861](https://github.com/NVIDIA/cuml/pull/5861)) [@betatim](https://github.com/betatim)
 - Prepend devcontainer name with the username ([#5860](https://github.com/NVIDIA/cuml/pull/5860)) [@trxcllnt](https://github.com/trxcllnt)
@@ -1517,11 +1517,11 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Update pip devcontainers to UCX v1.15.0 ([#5856](https://github.com/NVIDIA/cuml/pull/5856)) [@trxcllnt](https://github.com/trxcllnt)
 - Replace rmm::mr::device_memory_resource* with rmm::device_async_resource_ref ([#5853](https://github.com/NVIDIA/cuml/pull/5853)) [@harrism](https://github.com/harrism)
 - Update scikit-learn to 1.4 ([#5851](https://github.com/NVIDIA/cuml/pull/5851)) [@betatim](https://github.com/betatim)
-- Prevent undefined behavior when passing handle from Treelite to cuML FIL ([#5849](https://github.com/NVIDIA/cuml/pull/5849)) [@hcho3](https://github.com/hcho3)
+- Prevent undefined behavior when passing handle from Treelite to cuML FIL ([#5849](https://github.com/NVIDIA/cuml/pull/5849)) [@chyunsu3](https://github.com/chyunsu3)
 - Adds missing files to `update-version.sh` ([#5830](https://github.com/NVIDIA/cuml/pull/5830)) [@AyodeAwe](https://github.com/AyodeAwe)
 - Enable all tests for `arm` arch ([#5824](https://github.com/NVIDIA/cuml/pull/5824)) [@galipremsagar](https://github.com/galipremsagar)
 - Address PytestReturnNotNoneWarning in cuml tests ([#5819](https://github.com/NVIDIA/cuml/pull/5819)) [@mroeschke](https://github.com/mroeschke)
-- Handle binary classifier with all-0 labels ([#5810](https://github.com/NVIDIA/cuml/pull/5810)) [@hcho3](https://github.com/hcho3)
+- Handle binary classifier with all-0 labels ([#5810](https://github.com/NVIDIA/cuml/pull/5810)) [@chyunsu3](https://github.com/chyunsu3)
 - Use pytest_cases.fixture to fix warnings. ([#5798](https://github.com/NVIDIA/cuml/pull/5798)) [@bdice](https://github.com/bdice)
 - Enable Dask tests with UCX-Py/UCXX in CI ([#5697](https://github.com/NVIDIA/cuml/pull/5697)) [@pentschev](https://github.com/pentschev)
 
@@ -1546,7 +1546,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 🛠️ Improvements
 
 - Use `conda env create --yes` instead of `--force` ([#5822](https://github.com/NVIDIA/cuml/pull/5822)) [@bdice](https://github.com/bdice)
-- Bump Treelite to 4.1.2 ([#5814](https://github.com/NVIDIA/cuml/pull/5814)) [@hcho3](https://github.com/hcho3)
+- Bump Treelite to 4.1.2 ([#5814](https://github.com/NVIDIA/cuml/pull/5814)) [@chyunsu3](https://github.com/chyunsu3)
 - Support standardization for sparse vectors in logistic regression MG ([#5806](https://github.com/NVIDIA/cuml/pull/5806)) [@lijinf2](https://github.com/lijinf2)
 - Update script input name ([#5802](https://github.com/NVIDIA/cuml/pull/5802)) [@AyodeAwe](https://github.com/AyodeAwe)
 - Add upper bound to prevent usage of NumPy 2 ([#5797](https://github.com/NVIDIA/cuml/pull/5797)) [@bdice](https://github.com/bdice)
@@ -1576,7 +1576,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🐛 Bug Fixes
 
-- [Hotfix] Fix FIL gtest ([#5755](https://github.com/NVIDIA/cuml/pull/5755)) [@hcho3](https://github.com/hcho3)
+- [Hotfix] Fix FIL gtest ([#5755](https://github.com/NVIDIA/cuml/pull/5755)) [@chyunsu3](https://github.com/chyunsu3)
 - Exclude tests from builds ([#5754](https://github.com/NVIDIA/cuml/pull/5754)) [@vyasr](https://github.com/vyasr)
 - Fix ctest directory to ensure tests are executed ([#5753](https://github.com/NVIDIA/cuml/pull/5753)) [@bdice](https://github.com/bdice)
 - Synchronize stream in SVC memory test ([#5729](https://github.com/NVIDIA/cuml/pull/5729)) [@wphicks](https://github.com/wphicks)
@@ -1586,15 +1586,15 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🛠️ Improvements
 
-- [Hotfix] Update GPUTreeSHAP to fix ARM build ([#5747](https://github.com/NVIDIA/cuml/pull/5747)) [@hcho3](https://github.com/hcho3)
-- Disable HistGradientBoosting support for now ([#5744](https://github.com/NVIDIA/cuml/pull/5744)) [@hcho3](https://github.com/hcho3)
-- Disable hnswlib feature in RAFT; pin pytest ([#5733](https://github.com/NVIDIA/cuml/pull/5733)) [@hcho3](https://github.com/hcho3)
+- [Hotfix] Update GPUTreeSHAP to fix ARM build ([#5747](https://github.com/NVIDIA/cuml/pull/5747)) [@chyunsu3](https://github.com/chyunsu3)
+- Disable HistGradientBoosting support for now ([#5744](https://github.com/NVIDIA/cuml/pull/5744)) [@chyunsu3](https://github.com/chyunsu3)
+- Disable hnswlib feature in RAFT; pin pytest ([#5733](https://github.com/NVIDIA/cuml/pull/5733)) [@chyunsu3](https://github.com/chyunsu3)
 - [LogisticRegressionMG] Support standardization with no data modification ([#5724](https://github.com/NVIDIA/cuml/pull/5724)) [@lijinf2](https://github.com/lijinf2)
 - Remove usages of rapids-env-update ([#5716](https://github.com/NVIDIA/cuml/pull/5716)) [@KyleFromNVIDIA](https://github.com/KyleFromNVIDIA)
 - Remove extraneous SKBUILD_BUILD_OPTIONS ([#5714](https://github.com/NVIDIA/cuml/pull/5714)) [@vyasr](https://github.com/vyasr)
 - refactor CUDA versions in dependencies.yaml ([#5712](https://github.com/NVIDIA/cuml/pull/5712)) [@jameslamb](https://github.com/jameslamb)
 - Update to CCCL 2.2.0. ([#5702](https://github.com/NVIDIA/cuml/pull/5702)) [@bdice](https://github.com/bdice)
-- Migrate to Treelite 4.0 ([#5701](https://github.com/NVIDIA/cuml/pull/5701)) [@hcho3](https://github.com/hcho3)
+- Migrate to Treelite 4.0 ([#5701](https://github.com/NVIDIA/cuml/pull/5701)) [@chyunsu3](https://github.com/chyunsu3)
 - Use cuda::proclaim_return_type on device lambdas. ([#5696](https://github.com/NVIDIA/cuml/pull/5696)) [@bdice](https://github.com/bdice)
 - move _process_generic to base_return_types, avoid circular import ([#5695](https://github.com/NVIDIA/cuml/pull/5695)) [@dcolinmorgan](https://github.com/dcolinmorgan)
 - Switch to scikit-build-core ([#5693](https://github.com/NVIDIA/cuml/pull/5693)) [@vyasr](https://github.com/vyasr)
@@ -1678,14 +1678,14 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - [FEA] Support L1 regularization and ElasticNet in MNMG Dask LogisticRegression ([#5587](https://github.com/NVIDIA/cuml/pull/5587)) [@lijinf2](https://github.com/lijinf2)
 - Update image names ([#5586](https://github.com/NVIDIA/cuml/pull/5586)) [@AyodeAwe](https://github.com/AyodeAwe)
 - Update to clang 16.0.6. ([#5583](https://github.com/NVIDIA/cuml/pull/5583)) [@bdice](https://github.com/bdice)
-- Upgrade to Treelite 3.9.1 ([#5581](https://github.com/NVIDIA/cuml/pull/5581)) [@hcho3](https://github.com/hcho3)
+- Upgrade to Treelite 3.9.1 ([#5581](https://github.com/NVIDIA/cuml/pull/5581)) [@chyunsu3](https://github.com/chyunsu3)
 - Update to doxygen 1.9.1. ([#5580](https://github.com/NVIDIA/cuml/pull/5580)) [@bdice](https://github.com/bdice)
 - [REVIEW] Adding a few of datasets for benchmarking ([#5573](https://github.com/NVIDIA/cuml/pull/5573)) [@vinaydes](https://github.com/vinaydes)
 - Allow cuML MNMG estimators to be serialized ([#5571](https://github.com/NVIDIA/cuml/pull/5571)) [@viclafargue](https://github.com/viclafargue)
 - [FEA] Support multiple classes in multi-node-multi-gpu logistic regression, from C++, Cython, to Dask Python class ([#5565](https://github.com/NVIDIA/cuml/pull/5565)) [@lijinf2](https://github.com/lijinf2)
 - Use `copy-pr-bot` ([#5563](https://github.com/NVIDIA/cuml/pull/5563)) [@ajschmidt8](https://github.com/ajschmidt8)
 - Unblock CI for branch-23.10 ([#5561](https://github.com/NVIDIA/cuml/pull/5561)) [@csadorf](https://github.com/csadorf)
-- Fix CPU-only build for new FIL ([#5559](https://github.com/NVIDIA/cuml/pull/5559)) [@hcho3](https://github.com/hcho3)
+- Fix CPU-only build for new FIL ([#5559](https://github.com/NVIDIA/cuml/pull/5559)) [@chyunsu3](https://github.com/chyunsu3)
 - [FEA] Support no regularization in MNMG LogisticRegression ([#5558](https://github.com/NVIDIA/cuml/pull/5558)) [@lijinf2](https://github.com/lijinf2)
 - Unpin `dask` and `distributed` for `23.10` development ([#5557](https://github.com/NVIDIA/cuml/pull/5557)) [@galipremsagar](https://github.com/galipremsagar)
 - Branch 23.10 merge 23.08 ([#5547](https://github.com/NVIDIA/cuml/pull/5547)) [@vyasr](https://github.com/vyasr)
@@ -1796,14 +1796,14 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Update cupy dependency ([#5401](https://github.com/NVIDIA/cuml/pull/5401)) [@vyasr](https://github.com/vyasr)
 - Build wheels using new single image workflow ([#5394](https://github.com/NVIDIA/cuml/pull/5394)) [@vyasr](https://github.com/vyasr)
 - Revert shared-action-workflows pin ([#5391](https://github.com/NVIDIA/cuml/pull/5391)) [@divyegala](https://github.com/divyegala)
-- Fix logic for concatenating Treelite objects ([#5387](https://github.com/NVIDIA/cuml/pull/5387)) [@hcho3](https://github.com/hcho3)
+- Fix logic for concatenating Treelite objects ([#5387](https://github.com/NVIDIA/cuml/pull/5387)) [@chyunsu3](https://github.com/chyunsu3)
 - Dropping Python 3.8 ([#5385](https://github.com/NVIDIA/cuml/pull/5385)) [@divyegala](https://github.com/divyegala)
 - Remove usage of rapids-get-rapids-version-from-git ([#5379](https://github.com/NVIDIA/cuml/pull/5379)) [@jjacobelli](https://github.com/jjacobelli)
 - [ENH] Add missing includes of rmm/mr/device/per_device_resource.hpp ([#5369](https://github.com/NVIDIA/cuml/pull/5369)) [@ahendriksen](https://github.com/ahendriksen)
 - Remove wheel pytest verbosity ([#5367](https://github.com/NVIDIA/cuml/pull/5367)) [@sevagh](https://github.com/sevagh)
 - support parameter &#39;class_weight&#39; and method &#39;decision_function&#39; in LinearSVC ([#5364](https://github.com/NVIDIA/cuml/pull/5364)) [@mfoerste4](https://github.com/mfoerste4)
 - Update clang-format to 16.0.1. ([#5361](https://github.com/NVIDIA/cuml/pull/5361)) [@bdice](https://github.com/bdice)
-- Implement apply() in FIL ([#5358](https://github.com/NVIDIA/cuml/pull/5358)) [@hcho3](https://github.com/hcho3)
+- Implement apply() in FIL ([#5358](https://github.com/NVIDIA/cuml/pull/5358)) [@chyunsu3](https://github.com/chyunsu3)
 - Use ARC V2 self-hosted runners for GPU jobs ([#5356](https://github.com/NVIDIA/cuml/pull/5356)) [@jjacobelli](https://github.com/jjacobelli)
 - Try running silhouette test ([#5353](https://github.com/NVIDIA/cuml/pull/5353)) [@vyasr](https://github.com/vyasr)
 - Remove uses-setup-env-vars ([#5344](https://github.com/NVIDIA/cuml/pull/5344)) [@vyasr](https://github.com/vyasr)
@@ -1852,15 +1852,15 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🛠️ Improvements
 
-- Remove deprecated Treelite CI API from FIL ([#5348](https://github.com/NVIDIA/cuml/pull/5348)) [@hcho3](https://github.com/hcho3)
+- Remove deprecated Treelite CI API from FIL ([#5348](https://github.com/NVIDIA/cuml/pull/5348)) [@chyunsu3](https://github.com/chyunsu3)
 - Updated forest inference to new dask worker api for 23.04 ([#5347](https://github.com/NVIDIA/cuml/pull/5347)) [@taureandyernv](https://github.com/taureandyernv)
 - Pin `dask` and `distributed` for release ([#5333](https://github.com/NVIDIA/cuml/pull/5333)) [@galipremsagar](https://github.com/galipremsagar)
 - Pin cupy in wheel tests to supported versions ([#5312](https://github.com/NVIDIA/cuml/pull/5312)) [@vyasr](https://github.com/vyasr)
 - Drop `pickle5` ([#5310](https://github.com/NVIDIA/cuml/pull/5310)) [@jakirkham](https://github.com/jakirkham)
-- Remove CUDA_CHECK macro ([#5308](https://github.com/NVIDIA/cuml/pull/5308)) [@hcho3](https://github.com/hcho3)
+- Remove CUDA_CHECK macro ([#5308](https://github.com/NVIDIA/cuml/pull/5308)) [@chyunsu3](https://github.com/chyunsu3)
 - Revert faiss removal pinned tag ([#5306](https://github.com/NVIDIA/cuml/pull/5306)) [@cjnolet](https://github.com/cjnolet)
-- Upgrade to Treelite 3.2.0 ([#5304](https://github.com/NVIDIA/cuml/pull/5304)) [@hcho3](https://github.com/hcho3)
-- Implement predict_per_tree() in FIL ([#5303](https://github.com/NVIDIA/cuml/pull/5303)) [@hcho3](https://github.com/hcho3)
+- Upgrade to Treelite 3.2.0 ([#5304](https://github.com/NVIDIA/cuml/pull/5304)) [@chyunsu3](https://github.com/chyunsu3)
+- Implement predict_per_tree() in FIL ([#5303](https://github.com/NVIDIA/cuml/pull/5303)) [@chyunsu3](https://github.com/chyunsu3)
 - remove faiss from cuml ([#5293](https://github.com/NVIDIA/cuml/pull/5293)) [@benfred](https://github.com/benfred)
 - Stop setting package version attribute in wheels ([#5285](https://github.com/NVIDIA/cuml/pull/5285)) [@vyasr](https://github.com/vyasr)
 - Add libfaiss runtime dependency to libcuml. ([#5284](https://github.com/NVIDIA/cuml/pull/5284)) [@bdice](https://github.com/bdice)
@@ -1952,7 +1952,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Use CTK 118/cp310 branch of wheel workflows ([#5163](https://github.com/NVIDIA/cuml/pull/5163)) [@sevagh](https://github.com/sevagh)
 - Add docs build GH ([#5155](https://github.com/NVIDIA/cuml/pull/5155)) [@AjayThorve](https://github.com/AjayThorve)
 - Adapt to changes in `cudf.core.buffer.Buffer` ([#5154](https://github.com/NVIDIA/cuml/pull/5154)) [@galipremsagar](https://github.com/galipremsagar)
-- Upgrade Treelite to 3.1.0 ([#5146](https://github.com/NVIDIA/cuml/pull/5146)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 3.1.0 ([#5146](https://github.com/NVIDIA/cuml/pull/5146)) [@chyunsu3](https://github.com/chyunsu3)
 - Replace cpdef variables with cdef variables. ([#5145](https://github.com/NVIDIA/cuml/pull/5145)) [@bdice](https://github.com/bdice)
 - Update Scikit-learn compatibility to 1.2 ([#5141](https://github.com/NVIDIA/cuml/pull/5141)) [@dantegd](https://github.com/dantegd)
 - Replace deprecated raft headers ([#5134](https://github.com/NVIDIA/cuml/pull/5134)) [@lowener](https://github.com/lowener)
@@ -2023,7 +2023,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🛠️ Improvements
 
-- Upgrade Treelite to 3.0.1 ([#5018](https://github.com/NVIDIA/cuml/pull/5018)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 3.0.1 ([#5018](https://github.com/NVIDIA/cuml/pull/5018)) [@chyunsu3](https://github.com/chyunsu3)
 - fix addition of nan_euclidean_distances to public api ([#5015](https://github.com/NVIDIA/cuml/pull/5015)) [@mattf](https://github.com/mattf)
 - Fixing raft pin to 22.12 ([#5000](https://github.com/NVIDIA/cuml/pull/5000)) [@cjnolet](https://github.com/cjnolet)
 - Pin `dask` and `distributed` for release ([#4999](https://github.com/NVIDIA/cuml/pull/4999)) [@galipremsagar](https://github.com/galipremsagar)
@@ -2070,7 +2070,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Allow cupy 11 ([#4880](https://github.com/NVIDIA/cuml/pull/4880)) [@galipremsagar](https://github.com/galipremsagar)
 - Add `sample_weight` to Coordinate Descent solver (Lasso and ElasticNet) ([#4867](https://github.com/NVIDIA/cuml/pull/4867)) [@lowener](https://github.com/lowener)
 - Import treelite models into FIL in a different precision ([#4839](https://github.com/NVIDIA/cuml/pull/4839)) [@canonizer](https://github.com/canonizer)
-- #4783 Added nan_euclidean distance metric to pairwise_distances ([#4797](https://github.com/NVIDIA/cuml/pull/4797)) [@Sreekiran096](https://github.com/Sreekiran096)
+- #4783 Added nan_euclidean distance metric to pairwise_distances ([#4797](https://github.com/NVIDIA/cuml/pull/4797)) @Sreekiran096
 - `PowerTransformer`, `QuantileTransformer` and `KernelCenterer` ([#4755](https://github.com/NVIDIA/cuml/pull/4755)) [@viclafargue](https://github.com/viclafargue)
 - Add &quot;median&quot; to TargetEncoder ([#4722](https://github.com/NVIDIA/cuml/pull/4722)) [@daxiongshu](https://github.com/daxiongshu)
 - New Feature StratifiedKFold ([#3109](https://github.com/NVIDIA/cuml/pull/3109)) [@daxiongshu](https://github.com/daxiongshu)
@@ -2078,7 +2078,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 🛠️ Improvements
 
 - Updating python to use pylibraft ([#4887](https://github.com/NVIDIA/cuml/pull/4887)) [@cjnolet](https://github.com/cjnolet)
-- Upgrade Treelite to 3.0.0 ([#4885](https://github.com/NVIDIA/cuml/pull/4885)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 3.0.0 ([#4885](https://github.com/NVIDIA/cuml/pull/4885)) [@chyunsu3](https://github.com/chyunsu3)
 - Statically link all CUDA toolkit libraries ([#4881](https://github.com/NVIDIA/cuml/pull/4881)) [@trxcllnt](https://github.com/trxcllnt)
 - approximate_predict function for HDBSCAN ([#4872](https://github.com/NVIDIA/cuml/pull/4872)) [@tarang-jain](https://github.com/tarang-jain)
 - Pin `dask` and `distributed` for release ([#4859](https://github.com/NVIDIA/cuml/pull/4859)) [@galipremsagar](https://github.com/galipremsagar)
@@ -2163,14 +2163,14 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 - Pin `dask` &amp; `distributed` for release ([#4758](https://github.com/NVIDIA/cuml/pull/4758)) [@galipremsagar](https://github.com/galipremsagar)
 - Simplicial set functions ([#4756](https://github.com/NVIDIA/cuml/pull/4756)) [@viclafargue](https://github.com/viclafargue)
-- Upgrade Treelite to 2.4.0 ([#4752](https://github.com/NVIDIA/cuml/pull/4752)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 2.4.0 ([#4752](https://github.com/NVIDIA/cuml/pull/4752)) [@chyunsu3](https://github.com/chyunsu3)
 - Simplify recipes ([#4749](https://github.com/NVIDIA/cuml/pull/4749)) [@Ethyling](https://github.com/Ethyling)
 - Inference for float64 random forests using FIL ([#4739](https://github.com/NVIDIA/cuml/pull/4739)) [@canonizer](https://github.com/canonizer)
 - MNT Removes unused optim_batch_size from UMAP&#39;s docstring ([#4732](https://github.com/NVIDIA/cuml/pull/4732)) [@thomasjpfan](https://github.com/thomasjpfan)
 - Require UCX 1.12.1+ ([#4720](https://github.com/NVIDIA/cuml/pull/4720)) [@jakirkham](https://github.com/jakirkham)
 - Allow enabling raft NVTX markers when raft is installed ([#4718](https://github.com/NVIDIA/cuml/pull/4718)) [@achirkin](https://github.com/achirkin)
 - Fix identifier collision ([#4716](https://github.com/NVIDIA/cuml/pull/4716)) [@viclafargue](https://github.com/viclafargue)
-- Use raft::span in TreeExplainer ([#4714](https://github.com/NVIDIA/cuml/pull/4714)) [@hcho3](https://github.com/hcho3)
+- Use raft::span in TreeExplainer ([#4714](https://github.com/NVIDIA/cuml/pull/4714)) [@chyunsu3](https://github.com/chyunsu3)
 - Expose simplicial set functions ([#4711](https://github.com/NVIDIA/cuml/pull/4711)) [@viclafargue](https://github.com/viclafargue)
 - Refactor `tests` in `cuml` ([#4703](https://github.com/NVIDIA/cuml/pull/4703)) [@galipremsagar](https://github.com/galipremsagar)
 - Use conda to build python packages during GPU tests ([#4702](https://github.com/NVIDIA/cuml/pull/4702)) [@Ethyling](https://github.com/Ethyling)
@@ -2242,7 +2242,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Add `get_feature_names` to OneHotEncoder ([#4596](https://github.com/NVIDIA/cuml/pull/4596)) [@viclafargue](https://github.com/viclafargue)
 - Fix OOM and cudaContext crash in C++ benchmarks ([#4594](https://github.com/NVIDIA/cuml/pull/4594)) [@RAMitchell](https://github.com/RAMitchell)
 - Using Pyraft and automatically cloning when raft pin changes ([#4593](https://github.com/NVIDIA/cuml/pull/4593)) [@cjnolet](https://github.com/cjnolet)
-- Upgrade Treelite to 2.3.0 ([#4590](https://github.com/NVIDIA/cuml/pull/4590)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 2.3.0 ([#4590](https://github.com/NVIDIA/cuml/pull/4590)) [@chyunsu3](https://github.com/chyunsu3)
 - Sphinx warnings as errors ([#4585](https://github.com/NVIDIA/cuml/pull/4585)) [@RAMitchell](https://github.com/RAMitchell)
 - Adding missing FAISS license ([#4579](https://github.com/NVIDIA/cuml/pull/4579)) [@cjnolet](https://github.com/cjnolet)
 - Add QN solver to ElasticNet and Lasso models ([#4576](https://github.com/NVIDIA/cuml/pull/4576)) [@achirkin](https://github.com/achirkin)
@@ -2289,7 +2289,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 📖 Documentation
 
 - Remove comment numerical warning ([#4408](https://github.com/NVIDIA/cuml/pull/4408)) [@viclafargue](https://github.com/viclafargue)
-- Fix docstring for npermutations in PermutationExplainer ([#4402](https://github.com/NVIDIA/cuml/pull/4402)) [@hcho3](https://github.com/hcho3)
+- Fix docstring for npermutations in PermutationExplainer ([#4402](https://github.com/NVIDIA/cuml/pull/4402)) [@chyunsu3](https://github.com/chyunsu3)
 
 #### 🚀 New Features
 
@@ -2304,13 +2304,13 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Prepare upload scripts for Python 3.7 removal ([#4500](https://github.com/NVIDIA/cuml/pull/4500)) [@Ethyling](https://github.com/Ethyling)
 - Renaming macros with their RAFT counterparts ([#4496](https://github.com/NVIDIA/cuml/pull/4496)) [@divyegala](https://github.com/divyegala)
 - Allow CuPy 10 ([#4487](https://github.com/NVIDIA/cuml/pull/4487)) [@jakirkham](https://github.com/jakirkham)
-- Upgrade Treelite to 2.2.1 ([#4484](https://github.com/NVIDIA/cuml/pull/4484)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 2.2.1 ([#4484](https://github.com/NVIDIA/cuml/pull/4484)) [@chyunsu3](https://github.com/chyunsu3)
 - Unpin `dask` and `distributed` ([#4482](https://github.com/NVIDIA/cuml/pull/4482)) [@galipremsagar](https://github.com/galipremsagar)
-- Support categorical splits in in TreeExplainer ([#4473](https://github.com/NVIDIA/cuml/pull/4473)) [@hcho3](https://github.com/hcho3)
+- Support categorical splits in in TreeExplainer ([#4473](https://github.com/NVIDIA/cuml/pull/4473)) [@chyunsu3](https://github.com/chyunsu3)
 - Remove RAFT memory management ([#4468](https://github.com/NVIDIA/cuml/pull/4468)) [@viclafargue](https://github.com/viclafargue)
 - Add missing imports tests ([#4452](https://github.com/NVIDIA/cuml/pull/4452)) [@Ethyling](https://github.com/Ethyling)
 - Update CUDA 11.5 conda environment to use 22.02 pinnings. ([#4450](https://github.com/NVIDIA/cuml/pull/4450)) [@bdice](https://github.com/bdice)
-- Support cuML / scikit-learn RF classifiers in TreeExplainer ([#4447](https://github.com/NVIDIA/cuml/pull/4447)) [@hcho3](https://github.com/hcho3)
+- Support cuML / scikit-learn RF classifiers in TreeExplainer ([#4447](https://github.com/NVIDIA/cuml/pull/4447)) [@chyunsu3](https://github.com/chyunsu3)
 - Remove `IncludeCategories` from `.clang-format` ([#4438](https://github.com/NVIDIA/cuml/pull/4438)) [@codereport](https://github.com/codereport)
 - Simplify perplexity normalization in t-SNE ([#4425](https://github.com/NVIDIA/cuml/pull/4425)) [@zbjornson](https://github.com/zbjornson)
 - Unify dense and sparse tests ([#4417](https://github.com/NVIDIA/cuml/pull/4417)) [@levsnv](https://github.com/levsnv)
@@ -2354,13 +2354,13 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 📖 Documentation
 
-- Add experimental GPUTreeSHAP to API doc ([#4398](https://github.com/NVIDIA/cuml/pull/4398)) [@hcho3](https://github.com/hcho3)
+- Add experimental GPUTreeSHAP to API doc ([#4398](https://github.com/NVIDIA/cuml/pull/4398)) [@chyunsu3](https://github.com/chyunsu3)
 - Fix GLM typo on device/host pointer ([#4320](https://github.com/NVIDIA/cuml/pull/4320)) [@lowener](https://github.com/lowener)
 - update RF docs ([#4138](https://github.com/NVIDIA/cuml/pull/4138)) [@venkywonka](https://github.com/venkywonka)
 
 #### 🚀 New Features
 
-- Add GPUTreeSHAP to cuML explainer module (experimental) ([#4351](https://github.com/NVIDIA/cuml/pull/4351)) [@hcho3](https://github.com/hcho3)
+- Add GPUTreeSHAP to cuML explainer module (experimental) ([#4351](https://github.com/NVIDIA/cuml/pull/4351)) [@chyunsu3](https://github.com/chyunsu3)
 - Enable training single GPU cuML models using Dask DataFrames and Series ([#4300](https://github.com/NVIDIA/cuml/pull/4300)) [@ChrisJar](https://github.com/ChrisJar)
 - LinearSVM using QN solvers ([#4268](https://github.com/NVIDIA/cuml/pull/4268)) [@achirkin](https://github.com/achirkin)
 - Add support for exogenous variables to ARIMA ([#4221](https://github.com/NVIDIA/cuml/pull/4221)) [@Nyrio](https://github.com/Nyrio)
@@ -2426,7 +2426,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 📖 Documentation
 
-- Expose train_test_split in API doc ([#4234](https://github.com/NVIDIA/cuml/pull/4234)) [@hcho3](https://github.com/hcho3)
+- Expose train_test_split in API doc ([#4234](https://github.com/NVIDIA/cuml/pull/4234)) [@chyunsu3](https://github.com/chyunsu3)
 - Adding docs for `.get_feature_names()` inside `TfidfVectorizer` ([#4226](https://github.com/NVIDIA/cuml/pull/4226)) [@mayankanand007](https://github.com/mayankanand007)
 - Removing experimental flag from hdbscan description in docs ([#4211](https://github.com/NVIDIA/cuml/pull/4211)) [@cjnolet](https://github.com/cjnolet)
 - updated build instructions ([#4200](https://github.com/NVIDIA/cuml/pull/4200)) [@shaneding](https://github.com/shaneding)
@@ -2446,7 +2446,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 - Pin max `dask` and `distributed` versions to 2021.09.1 ([#4229](https://github.com/NVIDIA/cuml/pull/4229)) [@galipremsagar](https://github.com/galipremsagar)
 - Fea/umap refine ([#4228](https://github.com/NVIDIA/cuml/pull/4228)) [@AjayThorve](https://github.com/AjayThorve)
-- Upgrade Treelite to 2.1.0 ([#4220](https://github.com/NVIDIA/cuml/pull/4220)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 2.1.0 ([#4220](https://github.com/NVIDIA/cuml/pull/4220)) [@chyunsu3](https://github.com/chyunsu3)
 - Add option to clone RAFT even if it is in the environment ([#4217](https://github.com/NVIDIA/cuml/pull/4217)) [@dantegd](https://github.com/dantegd)
 - RF: python api behaviour refactor ([#4207](https://github.com/NVIDIA/cuml/pull/4207)) [@venkywonka](https://github.com/venkywonka)
 - Pytest updates for Scikit-learn 0.24 ([#4205](https://github.com/NVIDIA/cuml/pull/4205)) [@dantegd](https://github.com/dantegd)
@@ -2475,7 +2475,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 🚨 Breaking Changes
 
 - Remove deprecated target_weights in UMAP ([#4081](https://github.com/NVIDIA/cuml/pull/4081)) [@lowener](https://github.com/lowener)
-- Upgrade Treelite to 2.0.0 ([#4072](https://github.com/NVIDIA/cuml/pull/4072)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 2.0.0 ([#4072](https://github.com/NVIDIA/cuml/pull/4072)) [@chyunsu3](https://github.com/chyunsu3)
 - RF/DT cleanup ([#4005](https://github.com/NVIDIA/cuml/pull/4005)) [@venkywonka](https://github.com/venkywonka)
 - RF: memset and batch size optimization for computing splits ([#4001](https://github.com/NVIDIA/cuml/pull/4001)) [@venkywonka](https://github.com/venkywonka)
 - Remove old RF backend ([#3868](https://github.com/NVIDIA/cuml/pull/3868)) [@RAMitchell](https://github.com/RAMitchell)
@@ -2506,7 +2506,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Fix build with latest RAFT branch-21.08 ([#4012](https://github.com/NVIDIA/cuml/pull/4012)) [@trxcllnt](https://github.com/trxcllnt)
 - Skipping hdbscan pytests when gpu is a100 ([#4007](https://github.com/NVIDIA/cuml/pull/4007)) [@cjnolet](https://github.com/cjnolet)
 - Using 64-bit array lengths to increase scale of pca &amp; tsvd ([#3983](https://github.com/NVIDIA/cuml/pull/3983)) [@cjnolet](https://github.com/cjnolet)
-- Fix MNMG test in Dask RF ([#3964](https://github.com/NVIDIA/cuml/pull/3964)) [@hcho3](https://github.com/hcho3)
+- Fix MNMG test in Dask RF ([#3964](https://github.com/NVIDIA/cuml/pull/3964)) [@chyunsu3](https://github.com/chyunsu3)
 - Use nested include in destination of install headers to avoid docker permission issues ([#3962](https://github.com/NVIDIA/cuml/pull/3962)) [@dantegd](https://github.com/dantegd)
 - Fix automerge #3939 ([#3952](https://github.com/NVIDIA/cuml/pull/3952)) [@dantegd](https://github.com/dantegd)
 - Update UCX-Py version to 0.21 ([#3950](https://github.com/NVIDIA/cuml/pull/3950)) [@pentschev](https://github.com/pentschev)
@@ -2538,7 +2538,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Removing local memory operations from computeSplitKernel and other optimizations ([#4083](https://github.com/NVIDIA/cuml/pull/4083)) [@vinaydes](https://github.com/vinaydes)
 - Fix libfaiss dependency to not expressly depend on conda-forge ([#4082](https://github.com/NVIDIA/cuml/pull/4082)) [@Ethyling](https://github.com/Ethyling)
 - Remove deprecated target_weights in UMAP ([#4081](https://github.com/NVIDIA/cuml/pull/4081)) [@lowener](https://github.com/lowener)
-- Upgrade Treelite to 2.0.0 ([#4072](https://github.com/NVIDIA/cuml/pull/4072)) [@hcho3](https://github.com/hcho3)
+- Upgrade Treelite to 2.0.0 ([#4072](https://github.com/NVIDIA/cuml/pull/4072)) [@chyunsu3](https://github.com/chyunsu3)
 - Optimize dtype conversion for FIL ([#4070](https://github.com/NVIDIA/cuml/pull/4070)) [@dantegd](https://github.com/dantegd)
 - Adding quick notes to HDBSCAN public API docs as to why discrepancies may occur between cpu and gpu impls. ([#4061](https://github.com/NVIDIA/cuml/pull/4061)) [@cjnolet](https://github.com/cjnolet)
 - Update `conda` environment name for CI ([#4039](https://github.com/NVIDIA/cuml/pull/4039)) [@ajschmidt8](https://github.com/ajschmidt8)
@@ -2580,7 +2580,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 #### 🐛 Bug Fixes
 
 - Disable UMAP deterministic test on CTK11.2 ([#3942](https://github.com/NVIDIA/cuml/pull/3942)) [@trivialfis](https://github.com/trivialfis)
-- Revert #3869 ([#3933](https://github.com/NVIDIA/cuml/pull/3933)) [@hcho3](https://github.com/hcho3)
+- Revert #3869 ([#3933](https://github.com/NVIDIA/cuml/pull/3933)) [@chyunsu3](https://github.com/chyunsu3)
 - RF: fix the bug in `pdf_to_cdf` device function that causes hang when `n_bins &gt; TPB &amp;&amp; n_bins % TPB != 0` ([#3921](https://github.com/NVIDIA/cuml/pull/3921)) [@venkywonka](https://github.com/venkywonka)
 - Fix number of permutations in pytest and getting handle for cuml models ([#3920](https://github.com/NVIDIA/cuml/pull/3920)) [@dantegd](https://github.com/dantegd)
 - Fix typo in umap `target_weight` parameter ([#3914](https://github.com/NVIDIA/cuml/pull/3914)) [@lowener](https://github.com/lowener)
@@ -2588,13 +2588,13 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Correct install path for include folder to avoid double nesting ([#3901](https://github.com/NVIDIA/cuml/pull/3901)) [@dantegd](https://github.com/dantegd)
 - Add type check for y in train_test_split ([#3886](https://github.com/NVIDIA/cuml/pull/3886)) [@Nanthini10](https://github.com/Nanthini10)
 - Fix for MNMG test_rf_classification_dask_fil_predict_proba ([#3831](https://github.com/NVIDIA/cuml/pull/3831)) [@lowener](https://github.com/lowener)
-- Fix MNMG test test_rf_regression_dask_fil ([#3830](https://github.com/NVIDIA/cuml/pull/3830)) [@hcho3](https://github.com/hcho3)
+- Fix MNMG test test_rf_regression_dask_fil ([#3830](https://github.com/NVIDIA/cuml/pull/3830)) [@chyunsu3](https://github.com/chyunsu3)
 - AgglomerativeClustering support single cluster and ignore only zero distances from self-loops ([#3824](https://github.com/NVIDIA/cuml/pull/3824)) [@cjnolet](https://github.com/cjnolet)
 
 #### 📖 Documentation
 
 - Small doc fixes for 21.06 release ([#3936](https://github.com/NVIDIA/cuml/pull/3936)) [@dantegd](https://github.com/dantegd)
-- Document ability to export cuML RF to predict on other machines ([#3890](https://github.com/NVIDIA/cuml/pull/3890)) [@hcho3](https://github.com/hcho3)
+- Document ability to export cuML RF to predict on other machines ([#3890](https://github.com/NVIDIA/cuml/pull/3890)) [@chyunsu3](https://github.com/chyunsu3)
 
 #### 🚀 New Features
 
@@ -2616,7 +2616,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Update docs build script ([#3877](https://github.com/NVIDIA/cuml/pull/3877)) [@ajschmidt8](https://github.com/ajschmidt8)
 - Remove Base.enable_rmm_pool method as it is no longer needed ([#3875](https://github.com/NVIDIA/cuml/pull/3875)) [@teju85](https://github.com/teju85)
 - RF: Make experimental-backend default for regression tasks and deprecate old-backend. ([#3872](https://github.com/NVIDIA/cuml/pull/3872)) [@venkywonka](https://github.com/venkywonka)
-- Enable probability output from RF binary classifier (alternative implementaton) ([#3869](https://github.com/NVIDIA/cuml/pull/3869)) [@hcho3](https://github.com/hcho3)
+- Enable probability output from RF binary classifier (alternative implementaton) ([#3869](https://github.com/NVIDIA/cuml/pull/3869)) [@chyunsu3](https://github.com/chyunsu3)
 - CI test speed improvement ([#3851](https://github.com/NVIDIA/cuml/pull/3851)) [@lowener](https://github.com/lowener)
 - Fix RF regression performance ([#3845](https://github.com/NVIDIA/cuml/pull/3845)) [@RAMitchell](https://github.com/RAMitchell)
 - Update to CMake 3.20 features, `rapids-cmake` and `CPM` ([#3844](https://github.com/NVIDIA/cuml/pull/3844)) [@dantegd](https://github.com/dantegd)
@@ -2631,9 +2631,9 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 #### 🚨 Breaking Changes
 
-- Use the new RF backend by default for classification ([#3686](https://github.com/NVIDIA/cuml/pull/3686)) [@hcho3](https://github.com/hcho3)
+- Use the new RF backend by default for classification ([#3686](https://github.com/NVIDIA/cuml/pull/3686)) [@chyunsu3](https://github.com/chyunsu3)
 - Deprecating quantile-per-tree and removing three previously deprecated Random Forest parameters ([#3667](https://github.com/NVIDIA/cuml/pull/3667)) [@vinaydes](https://github.com/vinaydes)
-- Update predict() / predict_proba() of RF to match sklearn ([#3609](https://github.com/NVIDIA/cuml/pull/3609)) [@hcho3](https://github.com/hcho3)
+- Update predict() / predict_proba() of RF to match sklearn ([#3609](https://github.com/NVIDIA/cuml/pull/3609)) [@chyunsu3](https://github.com/chyunsu3)
 - Upgrade FAISS to 1.7.x ([#3509](https://github.com/NVIDIA/cuml/pull/3509)) [@viclafargue](https://github.com/viclafargue)
 - cuML&#39;s estimator Base class for preprocessing models ([#3270](https://github.com/NVIDIA/cuml/pull/3270)) [@viclafargue](https://github.com/viclafargue)
 
@@ -2647,7 +2647,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Fixing umap gtest failure under cuda 11.2. ([#3696](https://github.com/NVIDIA/cuml/pull/3696)) [@cjnolet](https://github.com/cjnolet)
 - Fix irreproducibility issue in RF classification ([#3693](https://github.com/NVIDIA/cuml/pull/3693)) [@vinaydes](https://github.com/vinaydes)
 - BUG fix BatchedLevelAlgo DtClsTest &amp; DtRegTest failing tests ([#3690](https://github.com/NVIDIA/cuml/pull/3690)) [@venkywonka](https://github.com/venkywonka)
-- Restore the functionality of RF score() ([#3685](https://github.com/NVIDIA/cuml/pull/3685)) [@hcho3](https://github.com/hcho3)
+- Restore the functionality of RF score() ([#3685](https://github.com/NVIDIA/cuml/pull/3685)) [@chyunsu3](https://github.com/chyunsu3)
 - Use main build.sh to build docs in docs CI ([#3681](https://github.com/NVIDIA/cuml/pull/3681)) [@dantegd](https://github.com/dantegd)
 - Revert &quot;Update conda recipes pinning of repo dependencies&quot; ([#3680](https://github.com/NVIDIA/cuml/pull/3680)) [@raydouglass](https://github.com/raydouglass)
 - Skip tests that fail on CUDA 11.2 ([#3679](https://github.com/NVIDIA/cuml/pull/3679)) [@dantegd](https://github.com/dantegd)
@@ -2659,7 +2659,7 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - Silhouette Score `make_monotonic` for non-monotonic label set ([#3619](https://github.com/NVIDIA/cuml/pull/3619)) [@divyegala](https://github.com/divyegala)
 - Fixing support for empty rows in sparse Jaccard / Cosine ([#3612](https://github.com/NVIDIA/cuml/pull/3612)) [@cjnolet](https://github.com/cjnolet)
 - Fix train_test_split with stratify option ([#3611](https://github.com/NVIDIA/cuml/pull/3611)) [@Nanthini10](https://github.com/Nanthini10)
-- Update predict() / predict_proba() of RF to match sklearn ([#3609](https://github.com/NVIDIA/cuml/pull/3609)) [@hcho3](https://github.com/hcho3)
+- Update predict() / predict_proba() of RF to match sklearn ([#3609](https://github.com/NVIDIA/cuml/pull/3609)) [@chyunsu3](https://github.com/chyunsu3)
 - Change dask and distributed branch to main ([#3593](https://github.com/NVIDIA/cuml/pull/3593)) [@dantegd](https://github.com/dantegd)
 - Fixes memory allocation for experimental backend and improves quantile computations ([#3586](https://github.com/NVIDIA/cuml/pull/3586)) [@vinaydes](https://github.com/vinaydes)
 - Add ucx-proc package back that got lost during an auto merge conflict ([#3550](https://github.com/NVIDIA/cuml/pull/3550)) [@dantegd](https://github.com/dantegd)
@@ -2675,11 +2675,11 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 - FIL and Dask demo ([#3698](https://github.com/NVIDIA/cuml/pull/3698)) [@miroenev](https://github.com/miroenev)
 - Deprecating quantile-per-tree and removing three previously deprecated Random Forest parameters ([#3667](https://github.com/NVIDIA/cuml/pull/3667)) [@vinaydes](https://github.com/vinaydes)
 - Fixing Indentation for Docstring Generators ([#3650](https://github.com/NVIDIA/cuml/pull/3650)) [@mdemoret-nv](https://github.com/mdemoret-nv)
-- Update doc to indicate ExtraTree support ([#3635](https://github.com/NVIDIA/cuml/pull/3635)) [@hcho3](https://github.com/hcho3)
-- Update doc, now that FIL supports multi-class classification ([#3634](https://github.com/NVIDIA/cuml/pull/3634)) [@hcho3](https://github.com/hcho3)
-- Document model_type=&#39;xgboost_json&#39; in FIL ([#3633](https://github.com/NVIDIA/cuml/pull/3633)) [@hcho3](https://github.com/hcho3)
+- Update doc to indicate ExtraTree support ([#3635](https://github.com/NVIDIA/cuml/pull/3635)) [@chyunsu3](https://github.com/chyunsu3)
+- Update doc, now that FIL supports multi-class classification ([#3634](https://github.com/NVIDIA/cuml/pull/3634)) [@chyunsu3](https://github.com/chyunsu3)
+- Document model_type=&#39;xgboost_json&#39; in FIL ([#3633](https://github.com/NVIDIA/cuml/pull/3633)) [@chyunsu3](https://github.com/chyunsu3)
 - Including log loss metric to the documentation website ([#3617](https://github.com/NVIDIA/cuml/pull/3617)) [@lowener](https://github.com/lowener)
-- Update the build doc regarding the use of GCC 7.5 ([#3605](https://github.com/NVIDIA/cuml/pull/3605)) [@hcho3](https://github.com/hcho3)
+- Update the build doc regarding the use of GCC 7.5 ([#3605](https://github.com/NVIDIA/cuml/pull/3605)) [@chyunsu3](https://github.com/chyunsu3)
 - Update One-Hot Encoder doc ([#3600](https://github.com/NVIDIA/cuml/pull/3600)) [@lowener](https://github.com/lowener)
 - Fix documentation of KMeans ([#3595](https://github.com/NVIDIA/cuml/pull/3595)) [@lowener](https://github.com/lowener)
 
@@ -2704,17 +2704,17 @@ for API stability guarantees. Release notes for unreleased versions may be incom
 
 - Updating docs, readme, and umap param tests for 0.19 ([#3731](https://github.com/NVIDIA/cuml/pull/3731)) [@cjnolet](https://github.com/cjnolet)
 - Locking RAFT hash for 0.19 ([#3721](https://github.com/NVIDIA/cuml/pull/3721)) [@cjnolet](https://github.com/cjnolet)
-- Upgrade to Treelite 1.1.0 ([#3708](https://github.com/NVIDIA/cuml/pull/3708)) [@hcho3](https://github.com/hcho3)
-- Update to XGBoost 1.4.0rc1 ([#3699](https://github.com/NVIDIA/cuml/pull/3699)) [@hcho3](https://github.com/hcho3)
-- Use the new RF backend by default for classification ([#3686](https://github.com/NVIDIA/cuml/pull/3686)) [@hcho3](https://github.com/hcho3)
+- Upgrade to Treelite 1.1.0 ([#3708](https://github.com/NVIDIA/cuml/pull/3708)) [@chyunsu3](https://github.com/chyunsu3)
+- Update to XGBoost 1.4.0rc1 ([#3699](https://github.com/NVIDIA/cuml/pull/3699)) [@chyunsu3](https://github.com/chyunsu3)
+- Use the new RF backend by default for classification ([#3686](https://github.com/NVIDIA/cuml/pull/3686)) [@chyunsu3](https://github.com/chyunsu3)
 - Update LogisticRegression documentation ([#3677](https://github.com/NVIDIA/cuml/pull/3677)) [@viclafargue](https://github.com/viclafargue)
 - Preprocessing out of experimental ([#3676](https://github.com/NVIDIA/cuml/pull/3676)) [@viclafargue](https://github.com/viclafargue)
 - ENH Decision Tree new backend `computeSplit*Kernel` histogram calculation optimization ([#3674](https://github.com/NVIDIA/cuml/pull/3674)) [@venkywonka](https://github.com/venkywonka)
 - Remove `check_cupy8` ([#3669](https://github.com/NVIDIA/cuml/pull/3669)) [@viclafargue](https://github.com/viclafargue)
 - Use custom conda build directory for ccache integration ([#3658](https://github.com/NVIDIA/cuml/pull/3658)) [@dillon-cullinan](https://github.com/dillon-cullinan)
-- Disable three flaky tests ([#3657](https://github.com/NVIDIA/cuml/pull/3657)) [@hcho3](https://github.com/hcho3)
+- Disable three flaky tests ([#3657](https://github.com/NVIDIA/cuml/pull/3657)) [@chyunsu3](https://github.com/chyunsu3)
 - CUDA 11.2 developer environment ([#3648](https://github.com/NVIDIA/cuml/pull/3648)) [@dantegd](https://github.com/dantegd)
-- Store data frequencies in tree nodes of RF ([#3647](https://github.com/NVIDIA/cuml/pull/3647)) [@hcho3](https://github.com/hcho3)
+- Store data frequencies in tree nodes of RF ([#3647](https://github.com/NVIDIA/cuml/pull/3647)) [@chyunsu3](https://github.com/chyunsu3)
 - Row major Gram matrices ([#3639](https://github.com/NVIDIA/cuml/pull/3639)) [@tfeher](https://github.com/tfeher)
 - Converting all Estimator Constructors to Keyword Arguments ([#3636](https://github.com/NVIDIA/cuml/pull/3636)) [@mdemoret-nv](https://github.com/mdemoret-nv)
 - Adding make_pipeline + test score with pipeline ([#3632](https://github.com/NVIDIA/cuml/pull/3632)) [@viclafargue](https://github.com/viclafargue)
