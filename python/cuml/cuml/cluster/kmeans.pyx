@@ -483,16 +483,16 @@ class KMeans(
         >>>
         >>> # Labels:
         >>> kmeans_float.labels_
-        0    0
-        1    0
-        2    1
-        3    1
+        0    1
+        1    1
+        2    0
+        3    0
         dtype: int32
         >>> # cluster_centers:
         >>> kmeans_float.cluster_centers_
             0    1
-        0  1.0  1.5
-        1  3.5  2.5
+        0  3.5  2.5
+        1  1.0  1.5
 
     Parameters
     ----------
