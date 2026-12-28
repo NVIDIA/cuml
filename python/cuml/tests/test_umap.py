@@ -160,6 +160,38 @@ def test_umap_transform_on_iris(target_metric):
     assert trust >= 0.85
 
 
+@pytest.mark.parametrize(
+    "input_format", [np.asarray, sp.csr_matrix], ids=["dense", "sparse"]
+)
+def test_umap_transform_preserves_neighbors_with_matching_indices(
+    input_format,
+):
+    train = np.array([[1, 1], [2, 1], [10, 1], [12, 1]], dtype=np.float32)
+    queries = np.array([[1.5, 1], [11, 1]], dtype=np.float32)
+
+    # Three fit epochs give one transform epoch, which uses only initialization.
+    model = cuUMAP(
+        n_neighbors=2,
+        n_epochs=3,
+        init="random",
+        random_state=42,
+        build_algo="brute_force_knn",
+        output_type="numpy",
+    ).fit(input_format(train))
+
+    # Each query is equidistant from its two training neighbors.
+    embedding = model.embedding_
+    expected = (embedding[::2] + embedding[1::2]) / 2
+    np.testing.assert_allclose(
+        model.transform(input_format(queries)), expected, atol=1e-6
+    )
+    np.testing.assert_allclose(
+        model.transform(input_format(queries[::-1].copy())),
+        expected[::-1],
+        atol=1e-6,
+    )
+
+
 @pytest.mark.parametrize("input_type", ["cupy", "scipy"])
 @pytest.mark.parametrize("xform_method", ["fit", "fit_transform"])
 @pytest.mark.parametrize("target_metric", ["categorical", "euclidean"])

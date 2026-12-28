@@ -80,6 +80,13 @@ def _parser(
     parser.add_argument(
         "--_worker", action="store_true", help=argparse.SUPPRESS
     )
+    parser.add_argument(
+        "--policy",
+        action="append",
+        default=[],
+        metavar="PROVIDER=NAME",
+        help="select an execution policy for a provider (repeatable across providers)",
+    )
     profile_metavar = (
         "{" + ",".join(profile_names) + "}" if profile_names else "PROFILE"
     )
@@ -229,10 +236,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.resume and not args.output:
         parser.error("--resume requires --output")
     try:
+        policies = {}
+        for selection in args.policy:
+            provider, sep, name = selection.partition("=")
+            if not sep or not provider or not name or provider in policies:
+                raise SuiteError(
+                    f"invalid or duplicate --policy {selection!r}; expected PROVIDER=NAME"
+                )
+            policies[provider] = name
         suite = load_suite_reference(
             args.suite,
             args.profile,
             args.providers or [DEFAULT_PROVIDER],
+            policies,
         )
         selected = select_plan(suite, args.k)
         if args.collect_only:

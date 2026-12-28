@@ -190,8 +190,9 @@ CUML_KERNEL void smooth_knn_dist_kernel(const value_t* knn_dists,
  * @param vals: value_t array of size n*k
  * @param rows: value_idx array of size n
  * @param cols: value_idx array of size k
- * @param n Number of samples (rows in knn indices/distances)
  * @param n_neighbors number of columns in knn indices/distances
+ * @param to_process Number of entries in the knn arrays
+ * @param self_knn Whether query rows and neighbor indices refer to the same dataset
  *
  * Descriptions adapted from: https://github.com/lmcinnes/umap/blob/master/umap/umap_.py
  */
@@ -205,7 +206,8 @@ CUML_KERNEL void compute_membership_strength_kernel(
   int* rows,
   int* cols,  // result coo
   int n_neighbors,
-  nnz_t to_process)
+  nnz_t to_process,
+  bool self_knn)
 {  // model params
 
   // row-based matrix is best
@@ -222,7 +224,7 @@ CUML_KERNEL void compute_membership_strength_kernel(
 
     if (cur_knn_ind != -1) {
       double val = 0.0;
-      if (cur_knn_ind == row)
+      if (self_knn && cur_knn_ind == row)
         val = 0.0;
       else if (cur_knn_dist - cur_rho <= 0.0 || cur_sigma == 0.0)
         val = 1.0;
@@ -356,7 +358,8 @@ void compute_membership_strength(nnz_t n,
                                        out.rows(),
                                        out.cols(),
                                        n_neighbors,
-                                       to_process);
+                                       to_process,
+                                       true);
   RAFT_CUDA_TRY(cudaPeekAtLastError());
 }
 

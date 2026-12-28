@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2018-2026, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2018-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -190,7 +190,7 @@ void launcher(const raft::handle_t& handle,
     if (data.rbc_index != nullptr) {
       eps_nn(handle, data, start_vertex_id, batch_size, stream, (value_t)sqrtf(eps2));
     } else {
-      cuvs::neighbors::epsilon_neighborhood::compute<value_t, index_t, int64_t>(
+      cuvs::neighbors::epsilon_neighborhood::compute(
         handle,
         raft::make_device_matrix_view<const value_t, int64_t, raft::row_major>(
           data.x + start_vertex_id * k, n, k),
@@ -217,7 +217,7 @@ void launcher(const raft::handle_t& handle,
     if (data.rbc_index != nullptr) {
       eps_nn(handle, data, start_vertex_id, batch_size, stream, data.eps);
     } else {
-      cuvs::neighbors::epsilon_neighborhood::compute<value_t, index_t, int64_t>(
+      cuvs::neighbors::epsilon_neighborhood::compute(
         handle,
         raft::make_device_matrix_view<const value_t, int64_t, raft::row_major>(
           data.x + start_vertex_id * k, n, k),

@@ -268,7 +268,7 @@ struct Builder {
           std::int64_t n_rows,
           std::int64_t n_cols,
           rmm::device_uvector<std::int64_t>* row_ids,
-          int n_classes,
+          int n_outputs,
           const QuantilesT& q,
           bool row_major = false)
     : handle(handle),
@@ -286,7 +286,7 @@ struct Builder {
               ML::narrow_cast<std::int64_t>(row_ids->size()),
               std::max(std::int64_t{1}, std::int64_t(params.max_features * n_cols)),
               row_ids->data(),
-              n_classes},
+              n_outputs},
       quantiles(q),
       d_buff(0, builder_stream),
       distributed(raft::resource::comms_initialized(handle) && handle.get_comms().get_size() > 1)
@@ -295,7 +295,7 @@ struct Builder {
       1, params.max_batch_size, dataset.n_sampled_rows / TPB_DEFAULT));
     ASSERT(q.quantiles_array != nullptr && q.n_bins_array != nullptr,
            "Currently quantiles need to be computed before this call!");
-    ASSERT(n_classes >= 1, "n_classes should be at least 1");
+    ASSERT(n_outputs >= 1, "n_classes should be at least 1");
 
     auto [device_workspace_size, host_workspace_size] = workspaceSize();
     d_buff.resize(device_workspace_size, builder_stream);

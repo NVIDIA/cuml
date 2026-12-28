@@ -78,17 +78,16 @@ requirements:
     - ${{ stdlib("c") }}
   host:
     - cuda-version =${{ cuda_version }}
-    - cudf =${{ minor_version }}
     # skipping Cython 3.2.7 because of https://github.com/cython/cython/issues/7781
     - cython >=3.2.2,!=3.2.7
     - libcuml =${{ version }}
-    - nvforest =${{ minor_version }}
     - pip
     - pylibraft =${{ minor_version }}
     - python =${{ py_abi_min }}
     - python-abi3 ${{ py_abi_min }}.*
     - rapids-build-backend >=0.4.0,<0.5.0
     - rapids-logger =0.3
+    - rmm =${{ minor_version }}
     - scikit-build-core>=0.11.0
     - treelite ${{ treelite_version_build }}
     - cuda-cudart-dev

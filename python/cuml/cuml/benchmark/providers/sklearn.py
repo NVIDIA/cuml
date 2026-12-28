@@ -3,8 +3,18 @@
 
 """Define the provider for scikit-learn CPU estimators."""
 
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
 from ..backends import get_backend
-from .base import EstimatorSpec, Provider
+from .base import EstimatorConfiguration, EstimatorSpec, Provider
+
+if TYPE_CHECKING:
+    from ..suite import ResolvedCase
+
 
 CATALOG = {
     "KMeans": EstimatorSpec("sklearn.cluster", "KMeans", "scikit-learn"),
@@ -140,4 +150,90 @@ CATALOG = {
     "HDBSCAN": EstimatorSpec("sklearn.cluster", "HDBSCAN", "scikit-learn"),
 }
 
-PROVIDER = Provider(get_backend("cpu"), CATALOG)
+
+class Defaults:
+    """Use scikit-learn's constructor defaults for execution settings."""
+
+    version = 1
+
+    def resources(self) -> dict[str, Any]:
+        """Record the CPU budget visible to joblib and native thread settings."""
+        import joblib
+
+        return {
+            "available_cpus": joblib.cpu_count(),
+            "affinity": sorted(os.sched_getaffinity(0))
+            if hasattr(os, "sched_getaffinity")
+            else None,
+            "thread_environment": {
+                name: os.environ.get(name)
+                for name in (
+                    "OMP_NUM_THREADS",
+                    "OPENBLAS_NUM_THREADS",
+                    "MKL_NUM_THREADS",
+                    "BLIS_NUM_THREADS",
+                )
+            },
+        }
+
+    def resolve(self, case: ResolvedCase) -> dict[str, Any]:
+        return {}
+
+
+class ParallelDefaults(Defaults):
+    """Use all available workers for select estimator operations."""
+
+    settings = {
+        ("HDBSCAN", "fit_predict"): {"n_jobs": -1},
+        ("RandomForestClassifier", "fit"): {"n_jobs": -1},
+        ("RandomForestRegressor", "fit"): {"n_jobs": -1},
+        ("NearestNeighbors", "kneighbors"): {"n_jobs": -1},
+    }
+
+    def resolve(self, case: ResolvedCase) -> dict[str, Any]:
+        defaults = self.settings.get((case.estimator, case.operation), {})
+        return {k: v for k, v in defaults.items() if k not in case.parameters}
+
+
+_POLICIES = {"defaults": Defaults(), "parallel-defaults": ParallelDefaults()}
+
+
+@dataclass(frozen=True)
+class SklearnProvider(Provider):
+    policy_name: str = "parallel-defaults"
+
+    def configure(self, policy: str | None) -> SklearnProvider:
+        if policy is None or policy == self.policy_name:
+            return self
+        if policy not in _POLICIES:
+            raise ValueError(f"unknown policy {policy!r}")
+        return SklearnProvider(self.backend, self.catalog, policy)
+
+    def run_metadata(self) -> dict[str, Any]:
+        policy = _POLICIES[self.policy_name]
+        return {
+            "policy": {
+                "name": self.policy_name,
+                "version": policy.version,
+                "resources": policy.resources(),
+            }
+        }
+
+    def validate_case(self, case: ResolvedCase) -> None:
+        if "n_jobs" in case.parameters:
+            raise ValueError(
+                "n_jobs is controlled by the scikit-learn policy; remove from case parameters"
+            )
+
+    def configure_estimator(
+        self, case: ResolvedCase
+    ) -> EstimatorConfiguration:
+        settings = _POLICIES[self.policy_name].resolve(case)
+        return EstimatorConfiguration(
+            self.estimator_spec(case.estimator),
+            {**case.parameters, **settings},
+            {"policy_parameters": settings},
+        )
+
+
+PROVIDER = SklearnProvider(get_backend("cpu"), CATALOG)
