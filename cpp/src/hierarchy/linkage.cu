@@ -5,6 +5,7 @@
 #include <cuml/cluster/linkage.hpp>
 #include <cuml/common/distance_type.hpp>
 
+#include <raft/core/error.hpp>
 #include <raft/core/handle.hpp>
 
 #include <cuvs/cluster/agglomerative.hpp>
@@ -26,6 +27,15 @@ void single_linkage(const raft::handle_t& handle,
                     bool use_knn,
                     int c)
 {
+  // The pairwise connectivity path in cuVS computes distances with the
+  // k-means distance routine, which only supports the expanded L2 metrics.
+  // Reject anything else here rather than failing deep inside cuVS.
+  ASSERT(use_knn || metric == ML::distance::DistanceType::L2Expanded ||
+           metric == ML::distance::DistanceType::L2SqrtExpanded,
+         "single_linkage with pairwise connectivity only supports the L2Expanded and "
+         "L2SqrtExpanded metrics, got metric %d",
+         static_cast<int>(metric));
+
   auto X_view = raft::make_device_matrix_view<const float, int, raft::row_major>(X, n_rows, n_cols);
   auto children_view =
     raft::make_device_matrix_view<int, int, raft::row_major>(children, n_rows - 1, 2);
