@@ -635,9 +635,16 @@ def test_all_points_membership_vectors_blobs(
         sk_agg
     ).astype("float32")
     sk_membership_vectors.sort(axis=1)
-    np.testing.assert_allclose(
-        cu_membership_vectors, sk_membership_vectors, rtol=0.0, atol=0.02
-    )
+    assert cu_membership_vectors.shape == sk_membership_vectors.shape
+    # hdbscan gives an exemplar (a point at its leaf's max lambda) a one-hot
+    # row, but a point that leaves the leaf just before it gets a spread row.
+    # If a point near that boundary lands on the other side, two rows differ
+    # by up to ~0.5, so allow a few rows to differ instead of requiring every
+    # element to match. See https://github.com/NVIDIA/cuml/issues/8948
+    row_mismatch = (
+        np.abs(cu_membership_vectors - sk_membership_vectors) > 0.02
+    ).any(axis=1)
+    assert row_mismatch.mean() <= 0.01
 
 
 @pytest.mark.parametrize("nrows", [1000])
