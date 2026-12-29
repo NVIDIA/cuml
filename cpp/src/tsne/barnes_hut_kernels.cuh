@@ -596,10 +596,10 @@ CUML_KERNEL __launch_bounds__(
   // make multiple copies to avoid index calculations later
   // Always true
   // if (diff < 32)
-  dq[diff + sbase] = dq[diff];
+  // Warp 0 already holds the original values
+  if (sbase != 0) { dq[diff + sbase] = dq[diff]; }
 
-  //__syncthreads();
-  __threadfence_block();
+  __syncthreads();
 
   // iterate over all bodies assigned to thread
   const auto MAX_SIZE = FOUR_NNODES + 4;
@@ -631,6 +631,7 @@ CUML_KERNEL __launch_bounds__(
 
     do {
       // stack is not empty
+      __syncwarp(__activemask());
       auto pd = pos[depth];
       auto nd = node[depth];
 
@@ -654,6 +655,7 @@ CUML_KERNEL __launch_bounds__(
           vy += dy * tdist_2;
         } else {
           // push cell onto stack
+          __syncwarp(__activemask());
           if (SBASE_EQ_THREAD == true) {
             pos[depth]  = pd;
             node[depth] = nd;
@@ -665,6 +667,9 @@ CUML_KERNEL __launch_bounds__(
       }
 
     } while (--depth >= sbase);  // done with this level
+
+    // Finish all stack reads before lane 0 starts the next body
+    __syncwarp(__activemask());
 
     // update velocity
     velxd[i] += vx;
