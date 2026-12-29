@@ -1,0 +1,6 @@
+{
+  "srcs": [
+    "spectral/spectral_clustering.cu",
+    "spectral/spectral_embedding.cu"
+  ]
+}

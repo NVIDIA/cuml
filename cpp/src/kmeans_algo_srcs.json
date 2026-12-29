@@ -1,0 +1,7 @@
+{
+  "srcs": [
+    "kmeans/kmeans_transform.cu",
+    "kmeans/kmeans_fit.cu",
+    "kmeans/kmeans_predict.cu"
+  ]
+}

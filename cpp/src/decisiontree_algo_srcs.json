@@ -1,0 +1,14 @@
+{
+  "srcs": [
+    "decisiontree/batched-levelalgo/kernels/classification-double.cu",
+    "decisiontree/batched-levelalgo/kernels/classification-float.cu",
+    "decisiontree/batched-levelalgo/kernels/node-split.cu",
+    "decisiontree/batched-levelalgo/kernels/regression-double.cu",
+    "decisiontree/batched-levelalgo/kernels/regression-float.cu",
+    "decisiontree/batched-levelalgo/kernels/weighted-classification-double.cu",
+    "decisiontree/batched-levelalgo/kernels/weighted-classification-float.cu",
+    "decisiontree/batched-levelalgo/kernels/weighted-regression-double.cu",
+    "decisiontree/batched-levelalgo/kernels/weighted-regression-float.cu",
+    "decisiontree/decisiontree.cu"
+  ]
+}

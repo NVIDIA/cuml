@@ -1,0 +1,5 @@
+{
+  "srcs": [
+    "dbscan/dbscan.cu"
+  ]
+}

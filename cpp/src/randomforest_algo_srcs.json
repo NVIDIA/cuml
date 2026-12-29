@@ -1,0 +1,6 @@
+{
+  "srcs": [
+    "randomforest/randomforest.cu",
+    "isolation_forest/isolation_forest.cu"
+  ]
+}
