@@ -142,7 +142,7 @@ CUML_KERNEL void sampled_rows_kernel(IdxT* nsamples,
       }
     }
 
-    bg_row_idx_base = 2 * (blockIdx.x + 1) * nrows_background;
+    bg_row_idx_base = (2 * blockIdx.x + 1) * nrows_background;
 
     for (int r = 0; r < nrows_background; r++) {
       int bg_row_idx = bg_row_idx_base + r;
@@ -192,19 +192,11 @@ void kernel_dataset_impl(const raft::handle_t& handle,
     if (len_samples > nrows_X) {
       RAFT_FAIL("kernel_dataset: len_samples (%d) must be <= nrows_X (%d)", len_samples, nrows_X);
     }
-    // The kernel handles one row per block, but that row also attempts
-    // to modify values from the next row. This means that if the number of
-    // len_samples is even, we launch 1 extra block that then attempts
-    // to modify a row that is out of bounds.
-    if (len_samples % 2 == 0) {
-      nblks = len_samples / 2 - 1;
-    } else {
-      nblks = len_samples / 2;
-    }
     std::size_t const row_off = checked_sub<std::size_t>(nrows_X, len_samples);
     std::size_t const x_off   = checked_mul<std::size_t>(row_off, ncols);
     std::size_t const ds_off  = checked_mul<std::size_t>(row_off, nrows_background, ncols);
     // each block does a sample and its compliment
+    nblks = len_samples / 2;
     sampled_rows_kernel<<<nblks, nthreads, 0, stream>>>(nsamples,
                                                         &X[x_off],
                                                         len_samples,

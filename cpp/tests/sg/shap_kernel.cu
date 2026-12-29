@@ -77,7 +77,7 @@ class MakeKSHAPDatasetTest : public ::testing::TestWithParam<MakeKSHAPDatasetInp
     }
 
     // Initialize the exact part of X. We create 2 `1` values per row for the test
-    thrust::fill(thrust::device, X_ptr, &X_ptr[nrows_X * params.ncols - 1], 0);
+    thrust::fill(thrust::device, X_ptr, X_ptr + nrows_X * params.ncols, 0);
     for (i = 0; i < params.nrows_exact; i++) {
       for (j = i; j < i + 2; j++) {
         X_ptr[i * params.ncols + j] = (float)1.0;
@@ -111,8 +111,7 @@ class MakeKSHAPDatasetTest : public ::testing::TestWithParam<MakeKSHAPDatasetInp
     // correspond to the exact part generated before, so we just test after that.
     test_sampled_X = true;
     j              = 0;
-    for (i = params.nrows_exact * params.ncols; i < nrows_X * params.ncols / 2;
-         i += 2 * params.ncols) {
+    for (i = params.nrows_exact * params.ncols; i < nrows_X * params.ncols; i += 2 * params.ncols) {
       // check that number of samples is the number indicated by nsamples.
       counter        = thrust::count(&X_ptr[i], &X_ptr[i + params.ncols], 1);
       test_sampled_X = (test_sampled_X && (counter == n_ptr[j]));
@@ -195,11 +194,8 @@ typedef MakeKSHAPDatasetTest<float> MakeKSHAPDatasetTestF;
 TEST_P(MakeKSHAPDatasetTestF, Result)
 {
   ASSERT_TRUE(test_sampled_X);
-  // todo (dgd): re-enable assertions
-  // disabled due to a sporadic cuda 10.1 fail (by one value in one case!)
-  // will be re-enabled soon after 0.17 release
-  // ASSERT_TRUE(test_scatter_exact);
-  // ASSERT_TRUE(test_scatter_sampled);
+  ASSERT_TRUE(test_scatter_exact);
+  ASSERT_TRUE(test_scatter_sampled);
 }
 INSTANTIATE_TEST_CASE_P(MakeKSHAPDatasetTests, MakeKSHAPDatasetTestF, ::testing::ValuesIn(inputsf));
 
