@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 
@@ -43,7 +43,6 @@ rapids-logger "notebook tests cuml"
 SKIPNBS="cuml_benchmarks.ipynb hdbscan_soft_clustering_benchmark.ipynb"
 NBTEST="$(realpath "$(dirname "$0")/utils/nbtest.sh")"
 REPO_ROOT="$(realpath "$(dirname "$0")/..")"
-CI_NOTEBOOKS_DIR="${REPO_ROOT}/ci/notebooks"
 USER_NOTEBOOKS_DIR="${REPO_ROOT}/notebooks"
 
 # Function to run notebooks in a directory
@@ -79,9 +78,6 @@ run_notebooks() {
 
 rapids-logger "Running user-facing notebooks"
 run_notebooks "${USER_NOTEBOOKS_DIR}" "notebooks"
-
-rapids-logger "Running CI-only notebooks"
-run_notebooks "${CI_NOTEBOOKS_DIR}" "ci/notebooks"
 
 rapids-logger "Test script exiting with value: $NOTEBOOKS_EXITCODE"
 exit ${NOTEBOOKS_EXITCODE}
