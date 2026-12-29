@@ -63,8 +63,7 @@ cuML has limited support for multi-GPU and multi-node operations. The following 
 It is recommended to use conda for environment/package management. If doing so, development environment .yaml files are located in `conda/environments/all_*.yaml`. These files contain most of the dependencies mentioned above. To create a development environment named `cuml_dev`, you can use the following commands (adjust the YAML filename to match your CUDA version and architecture):
 
 ```bash
-conda create -n cuml_dev python=3.14
-conda env update -n cuml_dev --file=conda/environments/all_cuda-134_arch-$(uname -m).yaml
+conda env create -n cuml_dev --file=conda/environments/all_cuda-134_arch-$(uname -m).yaml
 conda activate cuml_dev
 ```
 
@@ -183,7 +182,7 @@ $ cmake .. -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX -DCMAKE_CUDA_ARCHITECTURES="80;8
 You may also wish to make use of `ccache` to reduce build times when switching among branches or between debug and release builds:
 
 ```bash
-$ cmake .. -DUSE_CCACHE=ON
+$ cmake .. -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
 ```
 
 There are many options to configure the build process, see the [customizing build section](#custom-build-options).

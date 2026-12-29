@@ -1,0 +1,6 @@
+{
+  "srcs": [
+    "datasets/make_blobs.cu",
+    "datasets/make_regression.cu"
+  ]
+}

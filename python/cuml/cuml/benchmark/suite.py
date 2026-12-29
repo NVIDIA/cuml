@@ -24,6 +24,7 @@ from .datasets import (
     resolve_dtypes,
 )
 from .providers import PROVIDERS, Provider, get_provider
+from .scoring import SCORERS, ScoringSpec
 
 if TYPE_CHECKING:
     from ._schema import CaseManifest, ProfileManifest
@@ -151,6 +152,7 @@ class ResolvedCase:
     operation: str
     generated_rows: int
     training_rows: int
+    test_rows: int
     measured_rows: int
     features: int
     parameters: dict[str, Any]
@@ -163,6 +165,7 @@ class ResolvedCase:
     repetitions: int
     timeout_sec: float | None
     tags: tuple[str, ...] = ()
+    scoring: ScoringSpec | None = None
 
     @property
     def lifecycle(self) -> Literal["fit", "inference"]:
@@ -186,6 +189,12 @@ class ResolvedCase:
                 inference_rows=self.measured_rows,
                 partition="disjoint-contiguous-v1",
                 fit_input_selection=list(self.fit_input_selection),
+            )
+        elif self.test_rows:
+            dataset_parameters.update(
+                train_rows=self.training_rows,
+                test_rows=self.test_rows,
+                partition="disjoint-contiguous-v1",
             )
         return Workload(
             algorithm=self.estimator,
@@ -253,8 +262,15 @@ def _resolve_case(
     is_fit = request.operation in TRAINING_OPERATIONS
     dataset = request.dataset
     shape = dataset.shape
-    if is_fit and shape.train_rows is not schema.msgspec.UNSET:
-        raise SuiteError("train_rows is only valid for inference operations")
+    # TODO: remove after a brief migration period.
+    if shape.rows is not schema.msgspec.UNSET:
+        replacement = "train_rows" if is_fit else "test_rows"
+        raise SuiteError(
+            "dataset.shape.rows is no longer supported; "
+            f"replace it with dataset.shape.{replacement} for this operation. "
+            "Specify train_rows for fitting data and test_rows for held-out "
+            "inference or evaluation data."
+        )
     if is_fit and request.fit_input_selection is not None:
         raise SuiteError(
             "fit_input_selection is only valid for inference operations"
@@ -270,16 +286,42 @@ def _resolve_case(
         if value not in [["X"], ["y"], ["X", "y"]]:
             raise SuiteError(f"{name} must be X, y, or X followed by y")
 
-    if not is_fit and shape.train_rows is schema.msgspec.UNSET:
-        raise SuiteError("train_rows is required for inference operations")
-
-    rows = max(32, round(shape.rows * profile.size_scale))
-    if is_fit:
-        training_rows = measured_rows = generated_rows = rows
-    else:
-        training_rows = max(1, round(shape.train_rows * profile.size_scale))
-        measured_rows = rows
-        generated_rows = training_rows + measured_rows
+    train_count, test_count = shape.train_rows, shape.test_rows
+    if train_count is schema.msgspec.UNSET:
+        raise SuiteError("train_rows is required")
+    if test_count is None and (not is_fit or request.scoring is not None):
+        raise SuiteError(
+            "test_rows is required for inference or scored fitting"
+        )
+    training_rows = max(32, round(train_count * profile.size_scale))
+    test_rows = (
+        max(32, round(test_count * profile.size_scale))
+        if test_count is not None
+        else 0
+    )
+    measured_rows = training_rows if is_fit else test_rows
+    generated_rows = training_rows + test_rows
+    scoring = None
+    if request.scoring is not None:
+        requested = request.scoring
+        if requested.name not in SCORERS:
+            raise SuiteError(f"unknown scorer {requested.name!r}")
+        scorer = SCORERS[requested.name]
+        if not is_fit and request.input_selection != list(
+            scorer.input_selection
+        ):
+            raise SuiteError(
+                "prediction scoring requires input_selection: [X]"
+            )
+        if request.operation not in scorer.operations:
+            raise SuiteError(
+                f"scorer {requested.name!r} does not support {request.operation!r}"
+            )
+        scoring = ScoringSpec(
+            requested.name,
+            copy.deepcopy(requested.parameters),
+            test_rows,
+        )
     dtype = dataset.dtype
     if isinstance(dtype, schema.DtypeMapping):
         dtype = {"X": dtype.X, "y": dtype.y}
@@ -296,10 +338,12 @@ def _resolve_case(
     return ResolvedCase(
         estimator=request.estimator,
         tags=tuple(request.tags),
+        scoring=scoring,
         dataset=dataset.generator,
         operation=request.operation,
         generated_rows=generated_rows,
         training_rows=training_rows,
+        test_rows=test_rows,
         measured_rows=measured_rows,
         features=shape.features,
         parameters=copy.deepcopy(request.parameters),
@@ -327,11 +371,12 @@ class Suite:
     provider: str
     profile_name: str
     cases: tuple[ResolvedCase, ...]
+    policy_name: str | None = None
 
     @property
     def provider_spec(self) -> Provider:
         """Resolve this run's Python-defined provider."""
-        return get_provider(self.provider)
+        return get_provider(self.provider).configure(self.policy_name)
 
 
 @dataclass(frozen=True)
@@ -358,6 +403,7 @@ def load_suite(
     path: str | Path,
     profile: str | None = None,
     providers: list[str] | None = None,
+    policies: Mapping[str, str] | None = None,
 ) -> SuitePlan:
     """Load and validate a suite manifest for the selected profile.
 
@@ -369,6 +415,8 @@ def load_suite(
         Profile name; defaults to standard.
     providers : list of str, optional
         Subset of declared providers; defaults to all in manifest order.
+    policies : mapping, optional
+        Policy name for each provider to configure.
     """
     suite_path = Path(path).resolve()
     manifest = _load_suite_document(suite_path)
@@ -381,6 +429,19 @@ def load_suite(
             "selection must be a nonempty subset of suite providers"
         )
     selected = [name for name in declared if name in selected]
+    policies = dict(policies or {})
+    for provider in policies.keys() - set(selected):
+        raise SuiteError(
+            f"policy specified for unselected provider {provider!r}"
+        )
+    configured = {}
+    for provider in selected:
+        try:
+            configured[provider] = get_provider(provider).configure(
+                policies.get(provider)
+            )
+        except ValueError as exc:
+            raise SuiteError(f"{provider}: {exc}") from exc
     profile_name = profile or "standard"
     if profile_name not in manifest.profiles:
         available = ", ".join(sorted(manifest.profiles))
@@ -405,11 +466,15 @@ def load_suite(
         for provider in selected:
             if provider not in applicable:
                 continue
-            provider_spec = get_provider(provider)
+            provider_spec = configured[provider]
             if case.estimator not in provider_spec.catalog:
                 raise SuiteError(
                     f"{where}: estimator {case.estimator!r} is incompatible with {provider!r}"
                 )
+            try:
+                provider_spec.validate_case(case)
+            except ValueError as exc:
+                raise SuiteError(f"{where}: {exc}") from exc
             case_id = case.workload_id()
             if case_id in seen[provider]:
                 raise SuiteError(
@@ -422,7 +487,8 @@ def load_suite(
         if not cases:
             raise SuiteError(f"provider {provider!r} has no applicable cases")
         try:
-            get_provider(provider).backend.validate_profile(
+            provider_spec = configured[provider]
+            provider_spec.backend.validate_profile(
                 profile_name, profile_data.warmups
             )
         except SuiteError as exc:
@@ -436,6 +502,7 @@ def load_suite(
                 provider,
                 profile_name,
                 tuple(cases),
+                provider_spec.policy_name,
             )
         )
     return SuitePlan(suite_path, manifest.name, profile_name, tuple(runs))
@@ -477,6 +544,7 @@ def load_suite_reference(
     reference: str | Path,
     profile: str | None = None,
     providers: list[str] | None = None,
+    policies: Mapping[str, str] | None = None,
 ) -> SuitePlan:
     """Load a built-in suite or manifest for the selected profile.
 
@@ -488,9 +556,11 @@ def load_suite_reference(
         Profile name; defaults to standard.
     providers : list of str, optional
         Subset of declared providers; defaults to all in manifest order.
+    policies : mapping, optional
+        Policy name for each provider to configure.
     """
     with _suite_reference_path(reference) as (suite_path, builtin_name):
-        suite = load_suite(suite_path, profile, providers)
+        suite = load_suite(suite_path, profile, providers, policies)
     if builtin_name is not None:
         path = f"builtin:{builtin_name}"
         return replace(

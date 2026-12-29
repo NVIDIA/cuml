@@ -1,0 +1,5 @@
+{
+  "srcs": [
+    "isolation_forest/isolation_forest.cu"
+  ]
+}

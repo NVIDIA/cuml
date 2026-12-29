@@ -1,0 +1,7 @@
+{
+  "srcs": [
+    "solver/lars.cu",
+    "solver/solver.cu",
+    "solver/nnls_batched.cu"
+  ]
+}

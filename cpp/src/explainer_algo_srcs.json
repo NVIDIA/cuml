@@ -1,0 +1,6 @@
+{
+  "srcs": [
+    "explainer/kernel_shap.cu",
+    "explainer/permutation_shap.cu"
+  ]
+}

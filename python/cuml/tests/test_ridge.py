@@ -150,8 +150,9 @@ def test_ridge_cholesky_singular_matrix(n_targets, alpha):
     X[:, ::20] = X[:, 0:1]
 
     sk_model = sklearn.linear_model.Ridge(alpha=alpha).fit(X, y)
-    with pytest.warns(UserWarning, match="Singular matrix encountered"):
-        cu_model = cuml.Ridge(solver="cholesky", alpha=alpha).fit(X, y)
+    cu_model = cuml.Ridge(solver="cholesky", alpha=alpha).fit(X, y)
+    # Fallback to svd
+    assert cu_model.solver_ == "svd"
 
     sk_pred = sk_model.predict(X)
     cu_pred = cu_model.predict(X)
@@ -177,8 +178,10 @@ def test_ridge_svd_small_values():
     X = np.diag([1, 1e-14])
     y = np.array([0, 1])
     cu_model = cuml.Ridge(alpha=0, solver="svd", fit_intercept=False).fit(X, y)
-    sol = np.array([0, 1e14])
-    np.testing.assert_allclose(cu_model.coef_, sol)
+    sk_model = sklearn.linear_model.Ridge(
+        alpha=0, solver="svd", fit_intercept=False
+    ).fit(X, y)
+    np.testing.assert_allclose(cu_model.coef_, sk_model.coef_)
 
 
 @pytest.mark.parametrize(
@@ -369,26 +372,14 @@ def test_cholesky_sparse_invalid_fit_intercept():
 
 
 def test_solver_auto():
-    # 1 feature defaults to svd
-    X, y = make_regression(n_features=1, random_state=42)
-    model = cuml.Ridge().fit(X, y)
-    assert model.solver_ == "svd"
-
-    # multi-target defaults to svd
-    X, y = make_regression(n_targets=3, random_state=42)
-    model = cuml.Ridge().fit(X, y)
-    assert model.solver_ == "svd"
-
-    # sparse defaults to lsmr
-    model = cuml.Ridge().fit(sp.csr_matrix(X), y)
-    assert model.solver_ == "lsmr"
-    model = cuml.Ridge().fit(cp_sp.csr_matrix(cp.asarray(X)), y)
-    assert model.solver_ == "lsmr"
-
-    # otherwise defaults to eig
+    # dense defaults to cholesky
     X, y = make_regression(random_state=42)
     model = cuml.Ridge().fit(X, y)
-    assert model.solver_ == "eig"
+    assert model.solver_ == "cholesky"
+
+    # sparse defaults to lsmr
+    model = cuml.Ridge().fit(cp_sp.csr_matrix(cp.asarray(X)), y)
+    assert model.solver_ == "lsmr"
 
 
 @pytest.mark.parametrize("solver", ["eig", "svd", "cholesky", "lsmr"])

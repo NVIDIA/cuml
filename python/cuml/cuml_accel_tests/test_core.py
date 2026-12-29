@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 import importlib
 import importlib.metadata
@@ -170,6 +170,18 @@ def test_check_constraints(capsys):
     assert sklearn.__version__ in log
 
 
+_SKLEARN_VERSION = Version(sklearn.__version__)
+
+
+@pytest.mark.xfail(
+    not _SKLEARN_VERSION.is_prerelease
+    and _SKLEARN_VERSION >= Version("1.10.0"),
+    reason=(
+        "cuml.accel does not declare support for scikit-learn 1.10 yet; "
+        "remove once #9008 widens the constraint."
+    ),
+    strict=True,
+)
 def test_constraints_match_installed_versions(capsys):
     """This test checks all registered version constraints, and errors if
     they're not met in the test environment. Since we test oldest and latest

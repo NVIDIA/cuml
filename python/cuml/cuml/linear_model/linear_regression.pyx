@@ -8,7 +8,6 @@ import cupyx.scipy.sparse as sp
 import numpy as np
 
 from cuml.common.doc_utils import generate_docstring
-from cuml.common.sparse import is_sparse
 from cuml.internals.base import Base, get_handle
 from cuml.internals.interop import InteropMixin
 from cuml.internals.mixins import (
@@ -86,25 +85,20 @@ class LinearRegression(InteropMixin,
 
     Parameters
     ----------
-    algorithm : {'auto', 'cholesky', 'eig', 'svd', 'lsmr', 'nnls', 'qr', 'svd-qr', 'svd-jacobi'}, \
+    algorithm : {'auto', 'cholesky', 'svd', 'lsmr', 'nnls', 'eig', 'qr', 'svd-qr', 'svd-jacobi'}, \
                 default='auto'
         The algorithm to use when fitting:
 
         - 'auto': will select 'nnls' if ``positive=True``. Otherwise it
-          selects 'eig' if supported, falling back to 'lsmr' if X is sparse,
-          and 'svd' otherwise.
+          selects 'cholesky' for dense ``X`` and 'lsmr' for sparse ``X``.
 
         - 'cholesky': uses a cholesky decomposition of the covariance matrix,
-          falling back to an eigendecomposition if that's singular. This is
+          falling back to 'svd' if that's not positive definite. This is
           typically the fastest dense solver, and is competitive for sparse
           matrices. It doesn't support sparse ``X`` when ``fit_intercept=True``.
 
-        - 'eig': uses an eigendecomposition of the covariance matrix. It is
-          faster than SVD, but potentially unstable. It doesn't support
-          multi-target ``y`` or sparse ``X``.
-
-        - 'svd' or 'svd-jacobi': uses an SVD decomposition. It's slower, but
-          stable. It doesn't support sparse ``X``.
+        - 'svd': uses an SVD decomposition. It's slower, but stable. It doesn't
+          support sparse ``X``.
 
         - 'lsmr': uses ``cupyx.scipy.sparse.linalg.lsmr``, an iterative
           algorithm. It is typically the fastest sparse solver, and competitive
@@ -114,11 +108,17 @@ class LinearRegression(InteropMixin,
           set method. It requires ``positive=True``, and doesn't support
           sparse ``X``.
 
+        - 'eig': uses an eigendecomposition of the covariance matrix. It is
+          faster than SVD, but potentially unstable. It doesn't support
+          multi-target ``y`` or sparse ``X``.
+
         - 'qr': uses QR decomposition and solves ``Rx = Q^T y``. It's faster
           than SVD, but doesn't support multi-target ``y`` or sparse ``X``.
 
-        - 'svd-qr': computes SVD decomposition using QR algorithm. It's the
-          slowest option. It doesn't support multi-target ``y`` or sparse ``X``.
+        - 'svd-qr' and 'svd-jacobi': computes SVD decomposition using QR or
+          Jacobi algorithms respectively. These are roughly the same as `'svd'`
+          above, but in certain situations their outputs may diverge slightly
+          from 'svd'.
 
     fit_intercept : boolean (default = True)
         If True, LinearRegression tries to correct for the global mean of y.
@@ -258,9 +258,7 @@ class LinearRegression(InteropMixin,
         may_mutate_sample_weight=False,
     ):
         """Fit a LinearRegression using a libcuml solver"""
-        cdef int algo = (
-            Algo.EIG if self.algorithm == "auto" else Algo.parse(self.algorithm)
-        )
+        cdef int algo = Algo.parse(self.algorithm)
 
         # All libcuml solvers require F-ordered X, and mutate the inputs.
         X = cp.array(X, order="F", copy=None if may_mutate_X else True)
@@ -337,7 +335,6 @@ class LinearRegression(InteropMixin,
         Fit the model with X and y.
 
         """
-        X_orig, y_orig, sample_weight_orig = X, y, sample_weight
         if self.positive and self.algorithm not in ("auto", "nnls"):
             raise ValueError(
                 "`positive=True` requires `algorithm='auto'` or "
@@ -345,13 +342,8 @@ class LinearRegression(InteropMixin,
             )
         if not self.positive and self.algorithm == "nnls":
             raise ValueError("`algorithm='nnls'` requires `positive=True`.")
-        if self.positive and is_sparse(X):
-            raise TypeError(
-                "`positive=True` requires dense `X`, but sparse data was "
-                "passed. Use '.toarray()' to explicitly convert it to a "
-                "dense array."
-            )
 
+        X_orig, y_orig, sample_weight_orig = X, y, sample_weight
         X, y, sample_weight = check_inputs(
             self,
             X,
@@ -367,6 +359,7 @@ class LinearRegression(InteropMixin,
         X_is_copy = cuda_ptr(X) != cuda_ptr(X_orig)
         y_is_copy = cuda_ptr(y) != cuda_ptr(y_orig)
         sample_weight_is_copy = cuda_ptr(sample_weight) != cuda_ptr(sample_weight_orig)
+        X_is_sparse = sp.issparse(X)
 
         if self.algorithm not in (
             "auto", "cholesky", "eig", "svd", "lsmr", "nnls", "qr", "svd-qr", "svd-jacobi"
@@ -377,14 +370,20 @@ class LinearRegression(InteropMixin,
         fallback_reason = None
         if self.positive:
             solver = "nnls"
-        elif self.algorithm == "cholesky" and sp.issparse(X) and self.fit_intercept:
-            solver = "lsmr"
-            fallback_reason = "sparse X with `fit_intercept=True`"
-        elif self.algorithm in ("cholesky", "lsmr"):
+        elif self.algorithm == "auto":
+            solver = "lsmr" if X_is_sparse else "cholesky"
+        elif X_is_sparse:
+            if self.algorithm == "cholesky":
+                if self.fit_intercept:
+                    solver = "lsmr"
+                    fallback_reason = "sparse X with `fit_intercept=True`"
+                else:
+                    solver = "cholesky"
+            else:
+                solver = "lsmr"
+                fallback_reason = "sparse X"
+        elif self.algorithm in ("cholesky", "lsmr", "svd"):
             solver = self.algorithm
-        elif sp.issparse(X):
-            solver = "lsmr"
-            fallback_reason = "sparse X"
         elif X.shape[1] == 1:
             solver = "svd"
             fallback_reason = "single-column X"
@@ -414,7 +413,7 @@ class LinearRegression(InteropMixin,
                 may_mutate_sample_weight=sample_weight_is_copy,
             )
         else:
-            coef, intercept, _ = fit_least_squares(
+            coef, intercept, _, _ = fit_least_squares(
                 X,
                 y,
                 sample_weight=sample_weight,
@@ -423,7 +422,7 @@ class LinearRegression(InteropMixin,
                 may_mutate_X=X_is_copy or not self.copy_X,
                 may_mutate_y=y_is_copy,
                 solver=solver,
-                cholesky_warn_if_singular=False,
+                rthresh=1e-6,
             )
 
         self.coef_ = coef

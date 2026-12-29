@@ -6,6 +6,7 @@
 cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")"/../ || exit 1
 
 # Common setup steps shared by Python test jobs
+export DEPENDENCY_FILE_KEY=test_python_accel_umap
 source ./ci/test_python_common.sh
 
 EXITCODE=0
