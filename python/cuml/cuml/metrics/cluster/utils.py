@@ -4,6 +4,7 @@
 #
 import cupy as cp
 import numpy as np
+import pandas as pd
 
 from cuml.internals.validation import check_array, check_consistent_length
 
@@ -39,6 +40,10 @@ def check_labels(labels, **kwargs):
             # CuPy can't hold the inferred dtype, e.g. for numeric strings.
             # Leave the conversion to float64 to check_array.
             pass
+    # Materialize object Series on host to avoid cudf.pandas returning
+    # an array proxy whose host-to-device transfer is blocked.
+    if isinstance(labels, pd.Series) and labels.dtype == np.dtype("object"):
+        labels = np.asarray(labels)
     return check_array(
         labels, ensure_2d=False, order="C", dtype=LABEL_DTYPES, **kwargs
     )
