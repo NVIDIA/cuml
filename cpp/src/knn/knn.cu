@@ -134,22 +134,24 @@ void brute_force_knn(const raft::handle_t& handle,
     if (rowMajorIndex) {
       idx = cuvs::neighbors::brute_force::build(
         current_handle,
-        raft::make_device_matrix_view<const float, int64_t, raft::row_major>(input[i], sizes[i], D),
-        static_cast<cuvs::distance::DistanceType>(metric),
-        metric_arg);
-
+        cuvs::neighbors::brute_force::index_params{
+          static_cast<cuvs::distance::DistanceType>(metric), metric_arg},
+        raft::make_device_matrix_view<const float, int64_t, raft::row_major>(
+          input[i], sizes[i], D));
     } else {
       idx = cuvs::neighbors::brute_force::build(
         current_handle,
-        raft::make_device_matrix_view<const float, int64_t, raft::col_major>(input[i], sizes[i], D),
-        static_cast<cuvs::distance::DistanceType>(metric),
-        metric_arg);
+        cuvs::neighbors::brute_force::index_params{
+          static_cast<cuvs::distance::DistanceType>(metric), metric_arg},
+        raft::make_device_matrix_view<const float, int64_t, raft::col_major>(
+          input[i], sizes[i], D));
     }
 
     // query the index
     if (rowMajorQuery) {
       cuvs::neighbors::brute_force::search(
         current_handle,
+        cuvs::neighbors::brute_force::search_params{},
         *idx,
         raft::make_device_matrix_view<const float, int64_t, raft::row_major>(search_items, n, D),
         raft::make_device_matrix_view<int64_t, int64_t>(out_i_ptr, n, k),
@@ -157,6 +159,7 @@ void brute_force_knn(const raft::handle_t& handle,
     } else {
       cuvs::neighbors::brute_force::search(
         current_handle,
+        cuvs::neighbors::brute_force::search_params{},
         *idx,
         raft::make_device_matrix_view<const float, int64_t, raft::col_major>(search_items, n, D),
         raft::make_device_matrix_view<int64_t, int64_t>(out_i_ptr, n, k),

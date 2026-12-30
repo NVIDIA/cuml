@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION.
+ * SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -79,17 +79,20 @@ inline void launcher(const raft::handle_t& handle,
       if (data_on_device) {  // inputsA on device
         return cuvs::neighbors::brute_force::build(
           handle,
-          {static_cast<cuvs::distance::DistanceType>(params->metric), params->p},
+          cuvs::neighbors::brute_force::index_params{
+            static_cast<cuvs::distance::DistanceType>(params->metric), params->p},
           raft::make_device_matrix_view<const float, int64_t>(inputsA.X, inputsA.n, inputsA.d));
       } else {  // inputsA on host
         return cuvs::neighbors::brute_force::build(
           handle,
-          {static_cast<cuvs::distance::DistanceType>(params->metric), params->p},
+          cuvs::neighbors::brute_force::index_params{
+            static_cast<cuvs::distance::DistanceType>(params->metric), params->p},
           raft::make_host_matrix_view<const float, int64_t>(inputsA.X, inputsA.n, inputsA.d));
       }
     }();
     cuvs::neighbors::brute_force::search(
       handle,
+      cuvs::neighbors::brute_force::search_params{},
       idx,
       raft::make_device_matrix_view<const float, int64_t>(inputsB.X, inputsB.n, inputsB.d),
       indices_view,
