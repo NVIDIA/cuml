@@ -319,8 +319,9 @@ void launchFinalizeLeafKernel(const typename ObjectiveT::BinT* leaf_histograms,
 template <typename BinT, int TPB>
 DI BinT pdf_to_cdf(BinT* histogram, std::int64_t n_bins)
 {
-  // Blockscan instance preparation
-  typedef cub::BlockScan<BinT, TPB> BlockScan;
+  // Blockscan instance preparation (WARP_SCANS avoids 16-way raking bank
+  // conflicts on 8B/16B bin structs and shrinks shared memory by >95%).
+  typedef cub::BlockScan<BinT, TPB, cub::BLOCK_SCAN_WARP_SCANS> BlockScan;
   __shared__ typename BlockScan::TempStorage temp_storage;
 
   // variable to accumulate aggregate of sumscans of previous iterations
