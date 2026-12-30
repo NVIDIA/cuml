@@ -604,7 +604,9 @@ class HDBSCAN(InteropMixin, ClusterMixin, CMajorInputTagMixin, Base):
 
         - `knn_n_clusters` (int, default=1): Number of clusters for data partitioning.
           Higher values reduce memory usage at the cost of accuracy. When `knn_n_clusters > 1`,
-          HDBSCAN can process data larger than device memory.
+          HDBSCAN can process data larger than device memory. The data then stays in host
+          memory, and if the kNN graph is disconnected, its components are joined through
+          randomly chosen points, so the result can differ between runs.
 
         - `knn_overlap_factor` (int, default=2): Number of clusters each data point belongs to.
           Valid only when `knn_n_clusters > 1`. Must be < 'knn_n_clusters'.
@@ -936,11 +938,11 @@ class HDBSCAN(InteropMixin, ClusterMixin, CMajorInputTagMixin, Base):
             logger.warn("Using data on host memory because knn_n_clusters > 1.")
             mem_type = "host"
         else:
-            if self.build_algo == "nn_descent":
-                # Keep original input data memory type to avoid unnecessary data transfer
-                mem_type = None
-            else:
-                mem_type = "device"
+            # Keep the data on device even for `nn_descent`. With host data, the
+            # components of a disconnected kNN graph are joined through randomly
+            # chosen points instead of the closest pairs, and the prediction functions
+            # read the training data from device memory.
+            mem_type = "device"
 
         X, index = check_inputs(
             self,
