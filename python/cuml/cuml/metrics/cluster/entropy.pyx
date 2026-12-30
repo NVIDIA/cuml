@@ -1,14 +1,11 @@
 #
-# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 import math
 
-import cupy as cp
-import numpy as np
-
 from cuml.internals import get_handle
-from cuml.internals.validation import check_array
+from cuml.metrics.cluster.utils import check_labels, encode_labels
 
 from libc.stdint cimport uintptr_t
 from pylibraft.common.handle cimport handle_t
@@ -44,22 +41,16 @@ def cython_entropy(clustering, base=None) -> float:
     handle = get_handle()
     cdef handle_t *handle_ = <handle_t*> <size_t> handle.getHandle()
 
-    clustering = check_array(
-        clustering,
-        ensure_2d=False,
-        order='C',
-        dtype=np.int32,
-        input_name='clustering',
-    )
+    clustering = check_labels(clustering, input_name='clustering')
     if clustering.ndim == 2 and clustering.shape[1] != 1:
         raise ValueError(
             "clustering must have shape (n_samples,) or (n_samples, 1), got "
             f"{clustering.shape}"
         )
-    clustering = clustering.ravel()
+    clustering, n_classes = encode_labels(clustering.ravel())
     cdef int n_rows = clustering.shape[0]
-    lower_class_range = cp.min(clustering).item()
-    upper_class_range = cp.max(clustering).item()
+    lower_class_range = 0
+    upper_class_range = n_classes - 1
 
     cdef uintptr_t clustering_ptr = clustering.data.ptr
 

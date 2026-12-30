@@ -1,5 +1,5 @@
 #
-# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION.
+# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 from cuml.internals import get_handle
@@ -29,10 +29,6 @@ def cython_completeness_score(labels_true, labels_pred) -> float:
 
     This metric is not symmetric: switching label_true with label_pred will
     return the homogeneity_score which will be different in general.
-
-    The labels in labels_pred and labels_true are assumed to be drawn from a
-    contiguous set (Ex: drawn from {2, 3, 4}, but not from {2, 4}). If your
-    set of labels looks like {2, 4}, convert them to something like {0, 1}.
 
     Parameters
     ----------
