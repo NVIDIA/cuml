@@ -149,6 +149,52 @@ def test_pairwise_kernels_custom(compiler):
     np.testing.assert_array_equal(res, sol + 5)
 
 
+@pytest.mark.parametrize(
+    "compiler",
+    [
+        pytest.param("numba.cuda", marks=legacy_cuda_numpy_xfail),
+        "numba_cuda_mlir.cuda",
+    ],
+)
+def test_pairwise_kernels_custom_none_default(compiler):
+    # Kernel parameters may be None, gh-8993
+    cuda = pytest.importorskip(compiler)
+
+    rng = np.random.RandomState(0)
+    X = rng.uniform(size=(4, 3))
+    Y = rng.uniform(size=(2, 3))
+
+    @cuda.jit(device=True)
+    def my_metric(x, y, a=None, b=0.0):
+        if a is None:
+            a = 2.0
+        if b is None:
+            b = -1.0
+        total = 0.0
+        for i in range(len(x)):
+            total += abs(y[i] - x[i])
+        return total * a + b
+
+    sol = sklearn.metrics.pairwise_kernels(X, Y, metric=my_metric.py_func)
+
+    res = pairwise_kernels(X, Y, metric=my_metric)
+    np.testing.assert_allclose(res, sol)
+
+    res = pairwise_kernels(X, Y, metric=my_metric, b=1.0)
+    np.testing.assert_allclose(res, sol + 1)
+
+    res = pairwise_kernels(X, Y, metric=my_metric, a=None, b=1.0)
+    np.testing.assert_allclose(res, sol + 1)
+
+    # A non-None value for a parameter that defaults to None
+    res = pairwise_kernels(X, Y, metric=my_metric, a=4.0)
+    np.testing.assert_allclose(res, 2 * sol)
+
+    # None for a parameter with a non-None default
+    res = pairwise_kernels(X, Y, metric=my_metric, b=None)
+    np.testing.assert_allclose(res, sol - 1)
+
+
 @pytest.mark.parametrize("compiler", ["numba.cuda", "numba_cuda_mlir.cuda"])
 def test_pairwise_kernels_custom_bad_functions(compiler):
     cuda = pytest.importorskip(compiler)
