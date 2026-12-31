@@ -206,6 +206,7 @@ def _run_plan(
         path = output / f"{provider}.json"
         command = [
             *(entrypoint or [sys.executable, "-m", "cuml.benchmark"]),
+            "run",
             "--_worker",
             "--suite",
             str(suite.path).removeprefix("builtin:"),
