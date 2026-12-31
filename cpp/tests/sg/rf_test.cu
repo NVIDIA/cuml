@@ -58,6 +58,7 @@
 #include <random>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace ML {
@@ -1027,16 +1028,16 @@ TEST(RfTests, WeightedBootstrapSamplesOnlyPositiveWeightRows)
   handle.sync_stream();
 
   for (int tree_id = 0; tree_id < n_trees; ++tree_id) {
+    auto mask_begin = h_bootstrap_masks.begin() + tree_id * n_rows;
     for (int row_id = 0; row_id < n_zero_weight_rows; ++row_id) {
-      EXPECT_FALSE(h_bootstrap_masks[tree_id * n_rows + row_id]);
+      EXPECT_FALSE(mask_begin[row_id]);
     }
-  }
 
-  for (auto const& tree_ptr : forest->trees) {
-    const auto& tree = *tree_ptr;
+    const auto& tree = *forest->trees[tree_id];
     ASSERT_EQ(tree.sparsetree.size(), 1);
     EXPECT_TRUE(tree.sparsetree[0].IsLeaf());
-    EXPECT_EQ(tree.sparsetree[0].InstanceCount(), n_rows);
+    EXPECT_EQ(tree.sparsetree[0].InstanceCount(),
+              std::count(mask_begin, mask_begin + n_rows, true));
     ASSERT_EQ(tree.vector_leaf.size(), 2);
     EXPECT_NEAR(tree.vector_leaf[0], 0.0f, 1e-6f);
     EXPECT_NEAR(tree.vector_leaf[1], 1.0f, 1e-6f);
@@ -1819,6 +1820,49 @@ TEST(RfWeightedTest, ZeroWeightSamplesDoNotCreatePositiveWeightSplit)
   EXPECT_NEAR(tree.vector_leaf[1], 1.0f, 1e-6f);
 }
 
+TEST(RfWeightedTest, BootstrapSampleLimitsUseDistinctRows)
+{
+  constexpr int n_rows = 32;
+  std::vector<float> X_host(n_rows);
+  std::iota(X_host.begin(), X_host.end(), 0.0f);
+  std::vector<int> y_host(n_rows, 0);
+  y_host.back() = 1;
+  std::vector<double> weight_host(n_rows, 0.0);
+  weight_host.front() = weight_host.back() = 1.0;
+
+  thrust::device_vector<float> X        = X_host;
+  thrust::device_vector<int> y          = y_host;
+  thrust::device_vector<double> weights = weight_host;
+  auto stream_pool                      = std::make_shared<rmm::cuda_stream_pool>(1);
+  raft::handle_t handle(cuda::stream_ref{cudaStreamPerThread}, stream_pool);
+
+  // Only two rows can be drawn into the bootstrap sample. A split is possible
+  // with the default limits, but each higher limit should block it independently.
+  for (auto [min_leaf, min_split] : {std::pair{1, 2}, std::pair{2, 2}, std::pair{1, 3}}) {
+    SCOPED_TRACE(::testing::Message()
+                 << "min_samples_leaf=" << min_leaf << ", min_samples_split=" << min_split);
+    auto rf_params =
+      set_rf_params(1, -1, 1.0, n_rows, min_leaf, min_split, 0.0, true, 1, 1.0, 0, GINI, 1, 128);
+    RandomForestMetaData<float, int> forest;
+    fit(handle,
+        &forest,
+        X.data().get(),
+        n_rows,
+        1,
+        y.data().get(),
+        2,
+        rf_params,
+        rapids_logger::level_enum::info,
+        nullptr,
+        weights.data().get());
+
+    ASSERT_EQ(forest.trees.size(), 1);
+    const auto& tree = forest.trees[0]->sparsetree;
+    ASSERT_EQ(tree.size(), min_leaf == 1 && min_split == 2 ? 3 : 1);
+    EXPECT_EQ(tree.front().InstanceCount(), 2);
+  }
+}
+
 TEST(RfWeightedTest, BootstrapDuplicatesContributePerOccurrence)
 {
   std::vector<float> X_host             = {0.0f, 1.0f, 2.0f};
@@ -1868,7 +1912,7 @@ TEST(RfWeightedTest, BootstrapDuplicatesContributePerOccurrence)
     const auto& tree = *forest->trees[0];
     ASSERT_EQ(tree.sparsetree.size(), 1);
     EXPECT_TRUE(tree.sparsetree[0].IsLeaf());
-    EXPECT_EQ(tree.sparsetree[0].InstanceCount(), n_rows);
+    EXPECT_EQ(tree.sparsetree[0].InstanceCount(), included_count);
     ASSERT_EQ(tree.vector_leaf.size(), 1);
 
     auto mean_with_counts = [&](int count_a, int count_b) {

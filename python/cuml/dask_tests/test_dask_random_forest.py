@@ -833,7 +833,8 @@ def test_single_input_regression(client):
 
 @pytest.mark.parametrize("max_depth", [1, 2, 3, 5, 10, 15, 20])
 @pytest.mark.parametrize("n_estimators", [1, 5, 10, 20])
-def test_rf_data_count(client, max_depth, n_estimators):
+@pytest.mark.parametrize("bootstrap", [False, True])
+def test_rf_data_count(client, max_depth, n_estimators, bootstrap):
     n_workers = len(client.scheduler_info(n_workers=-1)["workers"])
     n_samples_per_worker = 350
 
@@ -847,6 +848,7 @@ def test_rf_data_count(client, max_depth, n_estimators):
     )
     X = X.astype(np.float32)
     dask_model = cuRFC_mg(
+        bootstrap=bootstrap,
         max_features=1.0,
         max_samples=1.0,
         n_bins=16,
@@ -874,11 +876,12 @@ def test_rf_data_count(client, max_depth, n_estimators):
 
     for tree in json_obj["trees"]:
         nodes = tree["nodes"]
-        # The root contains rows from the complete distributed dataset.
-        assert nodes[0]["data_count"] == n_samples_per_worker * n_workers
-        # Check that the data_count accumulates properly as you move up the tree
-        for node in nodes:
-            check_count(node, nodes)
+        root_count = check_count(nodes[0], nodes)
+        if bootstrap:
+            # The seeded bootstrap draws repeat row IDs, which each count once.
+            assert 0 < root_count < len(X)
+        else:
+            assert root_count == len(X)
 
 
 def test_unlimited_max_depth_classifier(client):
