@@ -1,0 +1,8 @@
+{
+  "srcs": [
+    "glm/glm.cu",
+    "svm/svc.cu",
+    "svm/svr.cu",
+    "svm/linear.cu"
+  ]
+}
