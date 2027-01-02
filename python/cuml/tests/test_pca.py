@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2019-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 
@@ -231,6 +231,33 @@ def test_pca_inverse_transform(datatype, input_type, name, nrows):
 
     input_gdf = cupca.inverse_transform(X_cupca)
     assert array_equal(input_gdf, X, 5e-5, with_sign=True)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("n_rows", [1, 10, 200])
+def test_pca_whiten_new_data(dtype, n_rows):
+    """The whitening scale comes from the training data, so the result for a
+    row must not depend on how many rows are passed with it."""
+    rng = np.random.RandomState(0)
+    X = rng.normal(size=(200, 4)) * [8, 4, 2, 1] + 3
+    X = X.astype(dtype)
+    rtol = 1e-3 if dtype == np.float32 else 1e-9
+
+    cu_pca = cuPCA(n_components=2, whiten=True).fit(X)
+    sk_pca = skPCA(n_components=2, whiten=True, svd_solver="full").fit(X)
+    # The sign of each component is arbitrary
+    signs = np.sign(np.sum(cu_pca.components_ * sk_pca.components_, axis=1))
+
+    expected = sk_pca.transform(X)[:n_rows]
+    np.testing.assert_allclose(
+        cu_pca.transform(X[:n_rows]) * signs, expected, rtol=rtol, atol=rtol
+    )
+    np.testing.assert_allclose(
+        cu_pca.inverse_transform((expected * signs).astype(dtype)),
+        sk_pca.inverse_transform(expected),
+        rtol=rtol,
+        atol=rtol,
+    )
 
 
 @pytest.mark.parametrize("nrows", [4000, 7000])

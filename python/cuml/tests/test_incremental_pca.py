@@ -1,5 +1,5 @@
 #
-# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2020-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 import cupy as cp
@@ -110,6 +110,22 @@ def test_partial_fit(
     sk_inv = sk_ipca.inverse_transform(sk_t)
 
     assert array_equal(cu_inv, sk_inv, 1e-3, with_sign=True)
+
+
+def test_whiten_new_data():
+    """`transform` must give the same result for a row in any batch."""
+    X = np.random.RandomState(0).normal(size=(200, 4)) * [8, 4, 2, 1]
+    cu_ipca = cuIPCA(n_components=2, whiten=True, batch_size=50).fit(X)
+    sk_ipca = skIPCA(n_components=2, whiten=True, batch_size=50).fit(X)
+    # The sign of each component is arbitrary
+    cu_components = cp.asnumpy(cu_ipca.components_)
+    signs = np.sign(np.sum(cu_components * sk_ipca.components_, axis=1))
+
+    np.testing.assert_allclose(
+        cp.asnumpy(cu_ipca.transform(X[:10])) * signs,
+        sk_ipca.transform(X[:10]),
+        rtol=1e-6,
+    )
 
 
 @pytest.mark.parametrize("whiten", [False, True])
