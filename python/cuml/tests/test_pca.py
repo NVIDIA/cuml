@@ -260,6 +260,19 @@ def test_pca_whiten_new_data(dtype, n_rows):
     )
 
 
+def test_pca_whiten_rank_deficient():
+    """Roundoff can make the variance of a dependent component negative, which
+    must not turn into NaN."""
+    rng = np.random.RandomState(0)
+    X = rng.normal(size=(200, 4))
+    X = np.hstack([X, X @ rng.normal(size=(4, 4))])
+
+    pca = cuPCA(n_components=8, whiten=True).fit(X)
+    Xt = pca.transform(X[:10])
+    assert np.isfinite(Xt).all()
+    np.testing.assert_allclose(pca.inverse_transform(Xt), X[:10], atol=1e-9)
+
+
 @pytest.mark.parametrize("nrows", [4000, 7000])
 @pytest.mark.parametrize("ncols", [2500, stress_param(20000)])
 @pytest.mark.parametrize("whiten", [True, False])

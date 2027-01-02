@@ -1,5 +1,5 @@
 #
-# SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2019-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 import cupy as cp
@@ -533,6 +533,15 @@ class PCA(InteropMixin,
         self._fit_validated(X)
         return self._transform_validated(X)
 
+    def _whiten_scale(self):
+        """Per-component standard deviation of the training data.
+
+        Components without variance (rank deficient training data) get a scale
+        of 1, so they are left as they are.
+        """
+        variance = self.explained_variance_
+        return cp.sqrt(cp.where(variance > 0, variance, 1))
+
     def _inverse_transform_sparse(self, X, return_sparse=False, sparse_tol=1e-10):
         components = self.components_
         if self.whiten:
@@ -553,15 +562,23 @@ class PCA(InteropMixin,
 
         out = cp.zeros((n_rows, self.n_features_in_), dtype=dtype, order="F")
 
+        components = self.components_
+        if self.whiten:
+            components = cp.asfortranarray(
+                self._whiten_scale()[:, None] * components, dtype=dtype
+            )
+
         cdef paramsPCA params
         params.n_components = self.n_components_
         params.n_rows = n_rows
         params.n_cols = self.n_features_in_
-        params.whiten = self.whiten
+        # libcuml derives the whitening scale from `n_rows`, which is only right
+        # for the training data. The scale is already part of `components`.
+        params.whiten = False
 
         cdef uintptr_t X_ptr = X.data.ptr
         cdef uintptr_t X_inv_ptr = out.data.ptr
-        cdef uintptr_t components_ptr = self.components_.data.ptr
+        cdef uintptr_t components_ptr = components.data.ptr
         cdef uintptr_t singular_values_ptr = self.singular_values_.data.ptr
         cdef uintptr_t mean_ptr = self.mean_.data.ptr
         cdef bool use_float32 = dtype == np.float32
@@ -646,7 +663,9 @@ class PCA(InteropMixin,
         params.n_components = self.n_components_
         params.n_rows = n_rows
         params.n_cols = n_cols
-        params.whiten = self.whiten
+        # libcuml derives the whitening scale from `n_rows`, which is only right
+        # for the training data. The scale is applied to `out` below instead.
+        params.whiten = False
 
         cdef uintptr_t X_ptr = X.data.ptr
         cdef uintptr_t out_ptr = out.data.ptr
@@ -679,6 +698,9 @@ class PCA(InteropMixin,
                     params
                 )
         handle.sync()
+
+        if self.whiten:
+            out /= self._whiten_scale()
         return out
 
     @generate_docstring(X='dense_sparse',
