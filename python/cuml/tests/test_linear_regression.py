@@ -452,6 +452,16 @@ def test_linear_regression_cudf_input_mutation(n_features, fit_intercept):
     cudf.testing.assert_frame_equal(df, df_orig)
 
 
+def test_linear_regression_single_categorical_column():
+    X = cudf.DataFrame({"x": np.arange(40) % 7})
+    y = cp.arange(40.0)
+    expected = cuml.LinearRegression().fit(X, y)
+    res = cuml.LinearRegression().fit(X.astype("category"), y)
+    cp.testing.assert_allclose(
+        cp.asarray(res.coef_), cp.asarray(expected.coef_), rtol=1e-4
+    )
+
+
 @pytest.mark.parametrize(
     "algorithm, fit_intercept",
     [("lsmr", True), ("lsmr", False), ("cholesky", False)],
