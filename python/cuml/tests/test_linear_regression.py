@@ -1,5 +1,6 @@
-# SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2019-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
+import cudf
 import cupy as cp
 import numpy as np
 import pytest
@@ -428,6 +429,37 @@ def test_linear_regression_input_mutation(
     else:
         # All other options don't mutate
         cp.testing.assert_array_equal(X, X_orig)
+
+
+@pytest.mark.parametrize("n_features", [1, 3])
+@pytest.mark.parametrize("fit_intercept", [True, False])
+def test_linear_regression_cudf_input_mutation(n_features, fit_intercept):
+    """Selecting one column of a cudf DataFrame gives a view of its data, so
+    `fit` must copy it before centering or rescaling."""
+    rng = np.random.default_rng(42)
+    features = [f"x{i}" for i in range(n_features)]
+    df = cudf.DataFrame(
+        {
+            name: rng.uniform(1, 2, size=50)
+            for name in [*features, "y", "weight"]
+        }
+    )
+    df_orig = df.copy(deep=True)
+
+    cuml.LinearRegression(fit_intercept=fit_intercept).fit(
+        df[features], df[["y"]], sample_weight=df["weight"]
+    )
+    cudf.testing.assert_frame_equal(df, df_orig)
+
+
+def test_linear_regression_single_categorical_column():
+    X = cudf.DataFrame({"x": np.arange(40) % 7})
+    y = cp.arange(40.0)
+    expected = cuml.LinearRegression().fit(X, y)
+    res = cuml.LinearRegression().fit(X.astype("category"), y)
+    cp.testing.assert_allclose(
+        cp.asarray(res.coef_), cp.asarray(expected.coef_), rtol=1e-4
+    )
 
 
 @pytest.mark.parametrize(

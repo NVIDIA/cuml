@@ -1,5 +1,6 @@
-# SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2020-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
+import cudf
 import cupy as cp
 import cupyx.scipy.sparse as cp_sp
 import cupyx.scipy.sparse.linalg
@@ -176,9 +177,17 @@ def center_and_scale(
 
 def cuda_ptr(X):
     """Returns a pointer to a backing device array, or None if not a device array"""
-    if (interface := getattr(X, "__cuda_array_interface__", None)) is not None:
-        return interface["data"][0]
-    return None
+    if isinstance(X, cudf.DataFrame) and X.shape[1] == 1:
+        # A single column converts to cupy without a copy, but a DataFrame has
+        # no array interface. Look at the column instead. Don't use `iloc`, it
+        # copies the column when cudf spilling is enabled.
+        _, X = next(iter(X.items()))
+    try:
+        interface = getattr(X, "__cuda_array_interface__", None)
+    except TypeError:
+        # Raised by cudf for categorical data, which is always copied
+        return None
+    return None if interface is None else interface["data"][0]
 
 
 _ridge_transform = cp.ElementwiseKernel(
